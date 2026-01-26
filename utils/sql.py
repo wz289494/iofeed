@@ -15,7 +15,6 @@ from utils.logger import get_logger
 # 初始化日志记录器
 logger = get_logger('sql_utils')
 
-
 class DatabaseManager:
     """数据库管理类，提供数据库和表的操作"""
     

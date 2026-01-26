@@ -14,7 +14,6 @@ from utils.logger import get_logger
 # 初始化日志记录器
 logger = get_logger('crawler_twitter')
 
-
 def crawl_twitter_user(
     username: str,
     max_retries: int = 3,

@@ -32,3 +32,13 @@ twitter_config = {
     'database': 'twitter',
     'charset': 'utf8mb4'
 }
+
+# YouTube数据库配置
+youtube_config = {
+    'host': 'localhost',
+    'port': 3306,
+    'user': 'root',
+    'password': db_password,
+    'database': 'youtube',
+    'charset': 'utf8mb4'
+}
