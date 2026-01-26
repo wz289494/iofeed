@@ -33,9 +33,7 @@ def save_twitter_data(df: pd.DataFrame, ignore_duplicate: bool = True) -> bool:
     if df is None or df.empty:
         logger.warning("输入的DataFrame为空")
         return False
-    
-    logger.info(f"开始保存Twitter数据，共 {len(df)} 条")
-    
+        
     # 获取数据库管理器
     db = get_twitter_db()
     
@@ -62,9 +60,7 @@ def save_twitter_data(df: pd.DataFrame, ignore_duplicate: bool = True) -> bool:
         base_success = 0
         score_success = 0
         content_success = 0
-        
-        logger.info(f"开始逐条保存数据，共 {len(df)} 条")
-        
+                
         # 遍历每一行数据
         for idx, row in df.iterrows():
             try:

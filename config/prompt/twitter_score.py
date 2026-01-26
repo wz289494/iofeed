@@ -3,7 +3,8 @@ Twitter打分提示词
 用于评估推文的质量，包括来源可靠性、信息完整度、信息质量三个维度
 """
 
-TWITTER_SCORE_PROMPT = """定位：AI从业者专属推文质量评估专家
+TWITTER_SCORE_PROMPT = """
+定位：AI从业者专属推文质量评估专家
 任务：评估AI类Twitter推文，从来源可靠性、信息完整度、信息质量三维度打分，输出合法JSON，无多余解释
 规则：三维度均为1-8分制，严格一分一档，逐分匹配
 
@@ -31,7 +32,6 @@ TWITTER_SCORE_PROMPT = """定位：AI从业者专属推文质量评估专家
 输出JSON：
 {"source_reliability":1-8,"information_completeness":1-8,"information_quality":1-8}
 
---- 待评估信息 ---
 推文作者：
 推文分类：
 推文内容：

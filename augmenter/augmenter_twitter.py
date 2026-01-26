@@ -62,12 +62,8 @@ def remove_noise(df: pd.DataFrame) -> pd.DataFrame:
         logger.error("DataFrame中缺少description列")
         return pd.DataFrame()
     
-    logger.info(f"开始去除噪声处理，输入数据行数: {len(df)}")
-
     # 加载历史噪音ID（仅保留最近7天内记录）
     historical_noise_ids = load_noise_ids()
-    if historical_noise_ids:
-        logger.info(f"检测到 {len(historical_noise_ids)} 条历史噪音ID，将在本次识别前进行快速过滤")
 
     # 存储非噪音的数据索引和本次识别出的噪音ID
     non_noise_indices: list[int] = []
@@ -85,21 +81,17 @@ def remove_noise(df: pd.DataFrame) -> pd.DataFrame:
                     row_id = None
 
                 if row_id is not None and row_id in historical_noise_ids:
-                    logger.info(f"第 {idx} 行id={row_id} 命中历史噪音记录，直接标记为噪音并过滤")
                     current_noise_ids.append(row_id)
                     continue
 
             description = str(row['description']) if pd.notna(row['description']) else ''
             
             if not description:
-                logger.warning(f"第 {idx} 行description为空，跳过")
                 continue
             
             # 拼接提示词和推文内容
             full_prompt = TWITTER_NOISE_PROMPT + description
-            
-            logger.info(f"处理第 {row_idx}/{len(df)} 条推文")
-            
+                        
             # 调用Qwen模型判断
             response = call_qwen(full_prompt)
             
@@ -150,10 +142,6 @@ def remove_noise(df: pd.DataFrame) -> pd.DataFrame:
     # 根据索引筛选非噪音数据
     if non_noise_indices:
         filtered_df = df.loc[non_noise_indices].copy()
-        logger.info(
-            f"去除噪声完成，原始数据 {len(df)} 条，过滤后 {len(filtered_df)} 条，"
-            f"过滤掉 {len(df) - len(filtered_df)} 条噪音（本次新增噪音ID {len(current_noise_ids)} 条）"
-        )
         return filtered_df
     else:
         logger.warning("所有数据都被判定为噪音或处理失败")
@@ -180,9 +168,7 @@ def add_category(df: pd.DataFrame) -> pd.DataFrame:
     if 'description' not in df.columns:
         logger.error("DataFrame中缺少description列")
         return pd.DataFrame()
-    
-    logger.info(f"开始分类处理，输入数据行数: {len(df)}")
-    
+        
     # 复制DataFrame，避免修改原数据
     result_df = df.copy()
     
@@ -204,9 +190,7 @@ def add_category(df: pd.DataFrame) -> pd.DataFrame:
             
             # 拼接提示词和推文内容
             full_prompt = TWITTER_CATEGORY_PROMPT + description
-            
-            logger.info(f"处理第 {row_idx}/{len(result_df)} 条推文")
-            
+                        
             # 调用Qwen模型分类
             response = call_qwen(full_prompt)
             
@@ -253,7 +237,6 @@ def add_category(df: pd.DataFrame) -> pd.DataFrame:
     
     # 统计分类结果
     category_counts = result_df['category'].value_counts()
-    logger.info(f"分类完成，各类别数量: {category_counts.to_dict()}")
     
     # 剔除"趣味分享"类别的数据
     before_filter_count = len(result_df)
@@ -289,9 +272,7 @@ def add_score(df: pd.DataFrame) -> pd.DataFrame:
         logger.error(f"DataFrame中缺少必要的列: {missing_columns}")
         print(f"[augmenter_twitter] DataFrame中缺少必要的列: {missing_columns}")
         return pd.DataFrame()
-    
-    logger.info(f"开始打分处理，输入数据行数: {len(df)}")
-    
+        
     # 复制DataFrame，避免修改原数据
     result_df = df.copy()
     
@@ -319,9 +300,7 @@ def add_score(df: pd.DataFrame) -> pd.DataFrame:
             
             # 拼接提示词和推文信息
             full_prompt = TWITTER_SCORE_PROMPT + f"\n推文作者：{author}\n推文分类：{category}\n推文内容：{description}"
-            
-            logger.info(f"处理第 {row_idx}/{len(result_df)} 条推文")
-            
+                        
             # 调用Qwen模型打分
             response = call_qwen(full_prompt)
             
@@ -381,9 +360,7 @@ def add_score(df: pd.DataFrame) -> pd.DataFrame:
     # 统计打分结果
     scored_count = len(result_df[result_df['score'] > 0])
     avg_score = result_df[result_df['score'] > 0]['score'].mean() if scored_count > 0 else 0
-    
-    logger.info(f"打分完成，成功打分 {scored_count}/{len(result_df)} 条，平均分: {avg_score:.2f}")
-    
+        
     return result_df
 
 
@@ -407,9 +384,7 @@ def add_concern(df: pd.DataFrame) -> pd.DataFrame:
     if 'description' not in df.columns:
         logger.error("DataFrame中缺少description列")
         return pd.DataFrame()
-    
-    logger.info(f"开始领域匹配处理，输入数据行数: {len(df)}")
-    
+        
     # 获取提示词（包含动态的concern标签列表）
     concern_prompt = get_twitter_concern_prompt()
     
@@ -436,9 +411,7 @@ def add_concern(df: pd.DataFrame) -> pd.DataFrame:
             
             # 拼接提示词和推文内容
             full_prompt = concern_prompt + description
-            
-            logger.info(f"处理第 {row_idx}/{len(result_df)} 条推文")
-            
+                        
             # 调用Qwen模型判断
             response = call_qwen(full_prompt)
             
@@ -484,259 +457,132 @@ def add_concern(df: pd.DataFrame) -> pd.DataFrame:
             continue
     
     # 统计匹配结果
-    concern_counts = result_df['concern'].value_counts()
-    logger.info(f"领域匹配完成，各类别数量: {concern_counts.to_dict()}")
-    
+    concern_counts = result_df['concern'].value_counts()    
     return result_df
 
 
 def _check_title_summary(author: str, description: str, category: str, title_cn: str, summary_cn: str) -> tuple[bool, str]:
-    """
-    校验生成的标题和摘要是否存在问题
-    
-    Args:
-        author: 作者信息
-        description: 推文原文描述
-        category: 领域分类
-        title_cn: 凝练标题
-        summary_cn: 翔实摘要
-        
-    Returns:
-        tuple: (is_valid, problems) - 是否有效和问题描述
-    """
-    # 构建校验提示词（根据提示词模板的格式填充）
-    # 确保所有字段值都有内容，空值用"（空）"标识
-    author_display = author if author else "（空）"
-    description_display = description if description else "（空）"
-    category_display = category if category else "（空）"
-    title_display = title_cn if title_cn else "（空）"
-    summary_display = summary_cn if summary_cn else "（空）"
-    
-    # 按顺序替换，避免重复替换问题
+    """校验生成的标题和摘要是否存在问题"""
+    # 统一格式化字段（空值转"（空）"）
+    fmt = lambda x: str(x) if (x and not pd.isna(x)) else "（空）"
+    fields = {
+        "author": fmt(author),
+        "description": fmt(description),
+        "category": fmt(category),
+        "title_cn": fmt(title_cn),
+        "summary_cn": fmt(summary_cn)
+    }
+
+    # 【修正后的替换逻辑】精准匹配模板中的字段行
     check_prompt = TWITTER_TITLE_SUMMARY_CHECK_PROMPT
-    # 先替换推文原文（只出现一次）
-    check_prompt = check_prompt.replace("推文原文：\n", f"推文原文：{description_display}\n", 1)
-    # 然后替换其他字段（按出现顺序）
-    check_prompt = check_prompt.replace("author：\n", f"author：{author_display}\n", 1)
-    check_prompt = check_prompt.replace("description：\n", f"description：{description_display}\n", 1)
-    check_prompt = check_prompt.replace("category：\n", f"category：{category_display}\n", 1)
-    check_prompt = check_prompt.replace("title_cn：\n", f"title_cn：{title_display}\n", 1)
-    check_prompt = check_prompt.replace("summary_cn：\n", f"summary_cn：{summary_display}\n", 1)
-    
-    # 调用Qwen模型校验
+    for key, val in fields.items():
+        # 匹配 "字段名：\n" 并替换为 "字段名：值\n"
+        target_str = f"{key}：\n"
+        replace_str = f"{key}：{val}\n"
+        check_prompt = check_prompt.replace(target_str, replace_str)
+
+    # 调用模型并解析结果
     response = call_qwen(check_prompt)
-    
     if not response:
         logger.warning("校验调用Qwen失败")
         return False, "校验失败"
-    
-    # 解析JSON响应
-    try:
-        response_clean = response.strip()
-        json_start = response_clean.find('{')
-        json_end = response_clean.rfind('}') + 1
-        
-        if json_start >= 0 and json_end > json_start:
-            json_str = response_clean[json_start:json_end]
-            result = json.loads(json_str)
-            
-            is_valid = result.get('is_valid', False)
-            problems = result.get('problems', '未知问题')
-            
-            return is_valid, problems
-        else:
-            logger.warning("校验响应中未找到有效JSON")
-            return False, "JSON解析失败"
-            
-    except json.JSONDecodeError as e:
-        logger.warning(f"校验JSON解析失败: {str(e)}")
-        return False, "JSON解析失败"
-    except Exception as e:
-        logger.error(f"校验过程中发生错误: {str(e)}")
-        return False, f"校验错误: {str(e)}"
 
+    # 内联JSON解析逻辑
+    try:
+        resp_clean = response.strip()
+        json_start, json_end = resp_clean.find('{'), resp_clean.rfind('}') + 1
+        if json_start >= 0 and json_end > json_start:
+            result = json.loads(resp_clean[json_start:json_end])
+            return result.get('is_valid', False), result.get('problems', '未知问题')
+        logger.warning("校验响应无有效JSON")
+        return False, "JSON解析失败"
+    except (json.JSONDecodeError, Exception) as e:
+        logger.warning(f"校验解析失败: {str(e)}")
+        return False, "JSON解析失败"
 
 def add_title_summary(df: pd.DataFrame) -> pd.DataFrame:
-    """
-    添加标题和摘要：使用Qwen模型生成凝练标题和翔实摘要，并进行校验
-    
-    输入DataFrame，读取author、description、category列，依次拼接给prompt，
-    交给qwen-plus生成title_cn和summary_cn，然后进行校验，如有问题则重新生成，最多3轮
-    
-    Args:
-        df: 输入的DataFrame，必须包含author、description、category列
-        
-    Returns:
-        pd.DataFrame: 添加了title_cn和summary_cn列的DataFrame
-    """
+    """添加标题和摘要：生成+校验，最多3轮重试"""
+    # 输入校验
     if df is None or df.empty:
-        logger.warning("输入的DataFrame为空")
+        logger.warning("输入DataFrame为空")
         return pd.DataFrame()
-    
-    required_columns = ['author', 'description', 'category']
-    missing_columns = [col for col in required_columns if col not in df.columns]
-    if missing_columns:
-        logger.error(f"DataFrame中缺少必要的列: {missing_columns}")
-        print(f"[augmenter_twitter] DataFrame中缺少必要的列: {missing_columns}")
+
+    required_cols = ['author', 'description', 'category']
+    missing_cols = [col for col in required_cols if col not in df.columns]
+    if missing_cols:
+        logger.error(f"缺少必要列: {missing_cols}")
+        print(f"[augmenter_twitter] 缺少必要列: {missing_cols}")
         return pd.DataFrame()
-    
-    logger.info(f"开始标题和摘要凝练处理，输入数据行数: {len(df)}")
-    
-    # 复制DataFrame，避免修改原数据
+
+    # 初始化结果
     result_df = df.copy()
-    
-    # 初始化title_cn和summary_cn列
-    result_df['title_cn'] = ''
-    result_df['summary_cn'] = ''
-    
-    # 遍历每一行数据
+    result_df[['title_cn', 'summary_cn']] = ''
+    total = len(result_df)
+
+    # 遍历处理每行
     for row_idx, (idx, row) in enumerate(result_df.iterrows(), 1):
-        try:
-            author = str(row['author']) if pd.notna(row['author']) else ''
-            description = str(row['description']) if pd.notna(row['description']) else ''
-            category = str(row['category']) if pd.notna(row['category']) else ''
-            
-            if not description:
-                logger.warning(f"第 {idx} 行description为空，跳过")
-                continue
-            
-            logger.info(f"处理第 {row_idx}/{len(result_df)} 条推文")
-            
-            # 最多尝试3轮生成和校验
-            max_rounds = 3
-            title_cn = ''
-            summary_cn = ''
-            is_valid = False
-            
-            for round_num in range(1, max_rounds + 1):
-                try:
-                    # 构建生成提示词
-                    if round_num == 1:
-                        # 第一轮：直接生成
-                        full_prompt = TWITTER_TITLE_SUMMARY_PROMPT + f"\n推文：{description}\n分类：{category}\n发布账号：{author}"
-                    else:
-                        # 后续轮次：基于上一轮输出 + 校验问题进行精确修正
-                        problems = result_df.at[idx, 'problems'] if 'problems' in result_df.columns else ''
-                        
-                        # 构建详细的问题说明（归一化为固定三类，方便模型理解和逐条修正）
-                        problem_details = ""
-                        if "表意错误" in problems:
-                            problem_details += "1. 表意错误：请确保标题和摘要的含义清晰明确，与推文原文核心意思完全一致，避免歧义或曲解。\n"
-                        if "事实错误" in problems:
-                            problem_details += "2. 事实错误：请严格逐条对照推文原文，确保涉及的主体（企业、机构、模型名称）、数据（性能参数、时间、数值）、事件过程等与原文完全一致，不得添加或改写事实。\n"
-                        if "夸张表述" in problems:
-                            problem_details += "3. 夸张表述：请使用客观、克制、严谨的书面语，避免夸大其词或主观拔高事件价值，不使用“最顶级”“革命性突破”等无原文明确依据的绝对化表述。\n"
-
-                        # 将上一轮的标题和摘要作为上下文显式提供给模型，便于精准修正
-                        previous_output_block = ""
-                        if title_cn or summary_cn:
-                            previous_output_block = (
-                                "\n【上一轮生成结果】\n"
-                                f"title_cn：{title_cn if title_cn else '（空）'}\n"
-                                f"summary_cn：{summary_cn if summary_cn else '（空）'}\n"
-                            )
-
-                        base_prompt = TWITTER_TITLE_SUMMARY_PROMPT + f"\n推文：{description}\n分类：{category}\n发布账号：{author}"
-
-                        if problem_details:
-                            # 有明确问题类型时，要求模型按问题清单逐条修正
-                            full_prompt = (
-                                f"{base_prompt}"
-                                f"{previous_output_block}"
-                                "\n【重要修正要求】上一轮生成的内容存在以下问题，请你逐条修正并重新生成 title_cn 和 summary_cn：\n"
-                                f"{problem_details}"
-                                "\n请仔细对照推文原文，确保本轮生成的内容客观、准确、无歧义，并且不再出现上述任何问题。"
-                            )
-                        else:
-                            # 只有一段自然语言问题描述时，仍然显式给出上一轮结果，要求整体修正
-                            full_prompt = (
-                                f"{base_prompt}"
-                                f"{previous_output_block}"
-                                "\n注意：上一轮生成的内容存在以下问题描述，请根据该描述整体修正标题和摘要，重新生成 title_cn 和 summary_cn：\n"
-                                f"{problems}\n"
-                                "请确保本轮生成的内容严格贴合推文原文，不再出现上述问题。"
-                            )
-                    
-                    logger.info(f"第 {idx} 行，第 {round_num} 轮生成")
-                    
-                    # 调用Qwen模型生成
-                    response = call_qwen(full_prompt)
-                    
-                    if not response:
-                        logger.warning(f"第 {idx} 行第 {round_num} 轮调用Qwen失败")
-                        continue
-                    
-                    # 解析JSON响应
-                    try:
-                        response_clean = response.strip()
-                        json_start = response_clean.find('{')
-                        json_end = response_clean.rfind('}') + 1
-                        
-                        if json_start >= 0 and json_end > json_start:
-                            json_str = response_clean[json_start:json_end]
-                            result = json.loads(json_str)
-                            
-                            title_cn = result.get('title_cn', '')
-                            summary_cn = result.get('summary_cn', '')
-                            
-                            if not title_cn or not summary_cn:
-                                logger.warning(f"第 {idx} 行第 {round_num} 轮生成的内容不完整")
-                                continue
-                            
-                            # 校验生成的内容
-                            logger.info(f"第 {idx} 行第 {round_num} 轮开始校验")
-                            
-                            # 调试：记录校验前的参数值
-                            logger.debug(f"校验参数 - author: {author[:50] if author else '(空)'}, description长度: {len(description) if description else 0}, category: {category}, title_cn长度: {len(title_cn) if title_cn else 0}, summary_cn长度: {len(summary_cn) if summary_cn else 0}")
-                            
-                            is_valid, problems = _check_title_summary(author, description, category, title_cn, summary_cn)
-                            
-                            if is_valid:
-                                # 校验通过
-                                result_df.at[idx, 'title_cn'] = title_cn
-                                result_df.at[idx, 'summary_cn'] = summary_cn
-                                logger.info(f"第 {idx} 行生成成功，第 {round_num} 轮通过校验")
-                                break
-                            else:
-                                # 校验未通过，记录问题，准备下一轮
-                                logger.warning(f"第 {idx} 行第 {round_num} 轮校验未通过，问题: {problems}")
-                                if 'problems' not in result_df.columns:
-                                    result_df['problems'] = ''
-                                result_df.at[idx, 'problems'] = problems
-                                
-                                if round_num == max_rounds:
-                                    # 最后一轮仍未通过，使用当前生成的内容（如果存在）
-                                    if title_cn and summary_cn:
-                                        result_df.at[idx, 'title_cn'] = title_cn
-                                        result_df.at[idx, 'summary_cn'] = summary_cn
-                                        logger.warning(f"第 {idx} 行经过 {max_rounds} 轮仍未完全通过校验，使用当前生成内容")
-                                    else:
-                                        logger.warning(f"第 {idx} 行经过 {max_rounds} 轮仍未完全通过校验，且生成内容为空")
-                        else:
-                            logger.warning(f"第 {idx} 行第 {round_num} 轮响应中未找到有效JSON")
-                            
-                    except json.JSONDecodeError as e:
-                        logger.warning(f"第 {idx} 行第 {round_num} 轮JSON解析失败: {str(e)}")
-                        continue
-                        
-                except Exception as e:
-                    logger.error(f"第 {idx} 行第 {round_num} 轮生成时发生错误: {str(e)}")
-                    continue
-            
-            if not is_valid and not title_cn:
-                logger.warning(f"第 {idx} 行生成失败")
-                
-        except Exception as e:
-            logger.error(f"处理第 {idx} 行时发生错误: {str(e)}")
+        author, desc, cate = str(row['author']) if pd.notna(row['author']) else '', \
+                             str(row['description']) if pd.notna(row['description']) else '', \
+                             str(row['category']) if pd.notna(row['category']) else ''
+        
+        if not desc:
+            logger.warning(f"第 {idx} 行描述为空，跳过")
             continue
-    
-    # 统计生成结果
-    generated_count = len(result_df[(result_df['title_cn'] != '') & (result_df['summary_cn'] != '')])
-    logger.info(f"标题和摘要凝练完成，成功生成 {generated_count}/{len(result_df)} 条")
-    
-    # 删除临时的problems列（如果存在）
-    if 'problems' in result_df.columns:
-        result_df = result_df.drop(columns=['problems'])
-    
-    return result_df
 
+        title, summary, is_valid, problems = '', '', False, ''
+
+        # 最多3轮生成校验
+        for round_num in range(1, 4):
+            try:
+                # 构建生成提示词
+                base_prompt = f"{TWITTER_TITLE_SUMMARY_PROMPT}\n推文：{desc}\n分类：{cate}\n发布账号：{author}"
+                if round_num > 1 and problems:
+                    prev_info = f"\n【此前结果】\ntitle_cn：{title}\nsummary_cn：{summary}\n"
+                    fix_info = f"\n【出现的问题及修改意见】{problems}\n严格按照反馈意见进行修改"
+                    full_prompt = base_prompt + prev_info + fix_info
+                else:
+                    full_prompt = base_prompt
+
+                # 调用模型生成
+                resp = call_qwen(full_prompt)
+                if not resp:
+                    logger.warning(f"第 {idx} 行第 {round_num} 轮调用失败")
+                    continue
+
+                # 解析生成结果
+                try:
+                    resp_clean = resp.strip()
+                    j_start, j_end = resp_clean.find('{'), resp_clean.rfind('}') + 1
+                    if j_start >= 0 and j_end > j_start:
+                        gen_res = json.loads(resp_clean[j_start:j_end])
+                        title, summary = gen_res.get('title_cn', ''), gen_res.get('summary_cn', '')
+                    else:
+                        logger.warning(f"第 {idx} 行第 {round_num} 轮无有效JSON")
+                        continue
+                except json.JSONDecodeError as e:
+                    logger.warning(f"第 {idx} 行第 {round_num} 轮解析失败: {str(e)}")
+                    continue
+
+                if not title or not summary:
+                    logger.warning(f"第 {idx} 行第 {round_num} 轮内容不完整")
+                    continue
+
+                # 校验生成结果
+                is_valid, problems = _check_title_summary(author, desc, cate, title, summary)
+                if is_valid:
+                    result_df.at[idx, 'title_cn'], result_df.at[idx, 'summary_cn'] = title, summary
+                    logger.info(f"第 {idx} 行第 {round_num} 轮校验通过")
+                    break
+                else:
+                    logger.warning(f"第 {idx} 行第 {round_num} 轮校验失败：{problems}")
+                    # 最后一轮失败则保存当前结果
+                    if round_num == 3:
+                        result_df.at[idx, 'title_cn'], result_df.at[idx, 'summary_cn'] = title, summary
+
+            except Exception as e:
+                logger.error(f"第 {idx} 行第 {round_num} 轮异常: {str(e)}")
+                continue
+
+    # 统计结果
+    success = len(result_df[(result_df['title_cn'] != '') & (result_df['summary_cn'] != '')])
+    return result_df

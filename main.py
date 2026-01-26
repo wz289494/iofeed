@@ -14,7 +14,6 @@ def main():
     # 设置日志记录器
     setup_logger('main', level=logging.INFO, console_output=True)
     
-    
     # 启动调度器
     start_scheduler()
 

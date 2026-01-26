@@ -60,8 +60,6 @@ def parse_twitter_rss(response: Response) -> Optional[pd.DataFrame]:
         return None
     
     try:
-        logger.info("开始解析Twitter RSS数据")
-        
         # 解析XML
         root = ET.fromstring(response.text)
         
@@ -79,12 +77,9 @@ def parse_twitter_rss(response: Response) -> Optional[pd.DataFrame]:
             return pd.DataFrame()
         
         total_items = len(items)
-        logger.info(f"找到 {total_items} 条推文数据")
-        
+                
         # 限制提取数量，只取最前面的MAX_ITEMS条
         items = items[:MAX_ITEMS]
-        if total_items > MAX_ITEMS:
-            logger.info(f"限制提取数量为 {MAX_ITEMS} 条，实际提取 {len(items)} 条（原始 {total_items} 条）")
         
         # 存储解析后的数据
         parsed_data = []
@@ -134,9 +129,7 @@ def parse_twitter_rss(response: Response) -> Optional[pd.DataFrame]:
         # 确保id列在第一列
         columns_order = ['id'] + [col for col in df.columns if col != 'id']
         df = df[columns_order]
-        
-        logger.info(f"成功解析 {len(df)} 条推文数据")
-        
+                
         return df
         
     except ET.ParseError as e:

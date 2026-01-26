@@ -21,9 +21,7 @@ def init_twitter_database() -> bool:
     
     Returns:
         bool: 初始化是否成功
-    """
-    logger.info("开始初始化Twitter数据库")
-    
+    """    
     # 获取数据库管理器
     db = get_twitter_db()
     
@@ -64,13 +62,13 @@ def init_twitter_database() -> bool:
     # 3. 检查并创建base表
     if not db.table_exists('base'):
         if db.create_table('base', base_table_schema, primary_key='id'):
-            logger.info("成功创建base表")
+            pass
         else:
             logger.error("创建base表失败")
             db.close()
             return False
     else:
-        logger.info("base表已存在")
+        pass
     
     # 添加base表的索引
     try:
@@ -82,20 +80,19 @@ def init_twitter_database() -> bool:
             db.execute_update("CREATE INDEX `idx_base_category` ON `base` (`category`)")
         if 'idx_base_author' not in index_names:
             db.execute_update("CREATE INDEX `idx_base_author` ON `base` (`author`)")
-        logger.info("base表索引检查完成")
     except Exception as e:
         logger.warning(f"创建base表索引时发生错误: {str(e)}")
     
     # 4. 检查并创建score表
     if not db.table_exists('score'):
         if db.create_table('score', score_table_schema, primary_key='id'):
-            logger.info("成功创建score表")
+            pass
         else:
             logger.error("创建score表失败")
             db.close()
             return False
     else:
-        logger.info("score表已存在")
+        pass
     
     # 添加score表的索引
     try:
@@ -106,20 +103,19 @@ def init_twitter_database() -> bool:
             db.execute_update("CREATE INDEX `idx_score_score` ON `score` (`score`)")
         if 'idx_score_concern' not in index_names:
             db.execute_update("CREATE INDEX `idx_score_concern` ON `score` (`concern`)")
-        logger.info("score表索引检查完成")
     except Exception as e:
         logger.warning(f"创建score表索引时发生错误: {str(e)}")
     
     # 5. 检查并创建content表
     if not db.table_exists('content'):
         if db.create_table('content', content_table_schema, primary_key='id'):
-            logger.info("成功创建content表")
+            pass
         else:
             logger.error("创建content表失败")
             db.close()
             return False
     else:
-        logger.info("content表已存在")
+        pass
     
     # 关闭连接
     db.close()

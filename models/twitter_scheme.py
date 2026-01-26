@@ -52,7 +52,7 @@ class TwitterDataModel(BaseModel):
         None,
         description="总分（加权平均）",
         ge=0.0,
-        le=8.0
+        le=10.4  # 最大可能值：8 * 0.6 + 8 * 0.3 + 8 * 0.4 = 10.4
     )
     
     concern: Optional[str] = Field(
@@ -84,7 +84,7 @@ class TwitterDataModel(BaseModel):
     def validate_score_calculation(self):
         """
         验证总分是否与各维度分数匹配
-        计算公式：source_reliability * 0.2 + information_completeness * 0.3 + information_quality * 0.5
+        计算公式：source_reliability * 0.6 + information_completeness * 0.3 + information_quality * 0.4
         """
         if self.score is not None:
             reliability = self.source_reliability
@@ -93,7 +93,7 @@ class TwitterDataModel(BaseModel):
             
             # 如果所有维度都有值，验证总分是否正确
             if reliability is not None and completeness is not None and quality is not None:
-                expected_score = round(reliability * 0.2 + completeness * 0.3 + quality * 0.5, 2)
+                expected_score = round(reliability * 0.6 + completeness * 0.3 + quality * 0.4, 2)
                 if abs(self.score - expected_score) > 0.01:  # 允许浮点数误差
                     raise ValueError(f"总分 {self.score} 与各维度分数计算不匹配，期望值: {expected_score}")
         

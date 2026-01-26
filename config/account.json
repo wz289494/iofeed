@@ -1,7 +1,8 @@
 [
   "OpenAI",
-  "AnthropicAI",
-  "claudeai",
+  "claude",
+  "Google",
   "MistralAI",
-  "Kimi_Moonshot"
+  "character_ai",
+  "huggingface"
 ]

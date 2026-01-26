@@ -13,7 +13,6 @@ from config.settings import scheduler_interval_minutes
 # 初始化日志记录器
 logger = get_logger('scheduler')
 
-
 def run_scheduled_task():
     """
     执行定时任务
@@ -36,7 +35,7 @@ def start_scheduler():
     启动调度器
     根据配置的间隔时间运行twitter_core程序
     """
-    logger.info("启动Twitter数据调度器")
+    logger.info("调度器启动")
     
     # 立即执行任务
     run_scheduled_task()
@@ -48,6 +47,6 @@ def start_scheduler():
     try:
         while True:
             schedule.run_pending()
-            time.sleep(60)  # 每分钟检查一次
+            time.sleep(60)
     except KeyboardInterrupt:
         logger.info("调度器已停止")

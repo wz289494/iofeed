@@ -17,7 +17,6 @@ from utils.sql import get_twitter_db
 from models.twitter_scheme import validate_twitter_dataframe_row
 from utils.logger import get_logger
 
-
 # 初始化日志记录器
 logger = get_logger('twitter_core')
 
@@ -41,11 +40,9 @@ def run_twitter_core() -> bool:
         if not init_twitter_database():
             logger.error("步骤1失败: 数据库初始化失败")
             return False
-        logger.info("数据库检验成功")
+        logger.info("Twitter数据库检验成功")
         
         # 步骤2: 读取账号列表
-        logger.info("=" * 50)
-        logger.info("步骤2: 读取账号列表")
         account_file = Path(__file__).parent.parent / 'config' / 'account.json'
         
         if not account_file.exists():
@@ -59,16 +56,14 @@ def run_twitter_core() -> bool:
             logger.warning("步骤2失败: 账号列表为空")
             return False
         
-        logger.info(f"步骤2完成: 读取到 {len(accounts)} 个账号")
+        logger.info(f"读取账户列表成功: 共计 {len(accounts)} 个账号")
         
         # 步骤3: 轮流爬取并解析
-        logger.info("=" * 50)
-        logger.info("步骤3: 开始爬取和解析")
         all_dataframes = []
         
         # 重试配置
         max_retries = 3  # 最大重试次数
-        retry_delay = 2  # 重试间隔（秒）
+        retry_delay = 3  # 重试间隔（秒）
         
         for idx, account in enumerate(accounts, 1):
             try:
@@ -112,27 +107,23 @@ def run_twitter_core() -> bool:
                         else:
                             logger.warning(f"  账号 {account} 爬取失败，已重试 {max_retries} 次仍失败")
                 
-                # 间隔1秒（账号之间的间隔）
+                # 间隔2秒（账号之间的间隔）
                 if idx < len(accounts):
-                    time.sleep(1)
+                    time.sleep(2)
                     
             except Exception as e:
                 logger.error(f"  处理账号 {account} 时发生错误: {str(e)}")
                 continue
         
         # 步骤4: 拼接所有数据
-        logger.info("=" * 50)
-        logger.info("步骤4: 拼接所有数据")
         if not all_dataframes:
             logger.warning("步骤4失败: 没有爬取到任何数据")
             return False
         
         combined_df = pd.concat(all_dataframes, ignore_index=True)
-        logger.info(f"步骤4完成: 拼接完成，共 {len(combined_df)} 条数据")
+        logger.info(f"爬虫完成：共拼接 {len(combined_df)} 条数据")
         
         # 步骤5: 去重（与数据库base表比对）
-        logger.info("=" * 50)
-        logger.info("步骤5: 与数据库比对去重")
         
         db = get_twitter_db()
         if not db.connect():
@@ -147,64 +138,51 @@ def run_twitter_core() -> bool:
             non_existing_ids = db.filter_non_existing(id_list, 'id', 'base')
             
             if not non_existing_ids:
-                logger.info("步骤5完成: 所有数据都已存在于数据库中，无需处理")
+                logger.info("对比去重: 所有数据都已存在于数据库中，无需处理")
                 return True
             
             # 过滤DataFrame，只保留新数据
             filtered_df = combined_df[combined_df['id'].isin(non_existing_ids)].copy()
-            logger.info(f"步骤5完成: 去重完成，原始 {len(combined_df)} 条，去重后 {len(filtered_df)} 条")
+            logger.info(f"对比去重：原始 {len(combined_df)} 条，去重后 {len(filtered_df)} 条")
             
             if filtered_df.empty:
-                logger.info("步骤5完成: 去重后无新数据")
+                logger.info("数据去重完成: 去重后无新数据")
                 return True
             
         finally:
             db.close()
         
         # 步骤6: 去除噪声
-        logger.info("=" * 50)
-        logger.info("步骤6: 去除噪声")
         filtered_df = remove_noise(filtered_df)
         
         if filtered_df.empty:
-            logger.info("步骤6完成: 去除噪声后无数据")
+            logger.info("去除噪声完成: 去除噪声后无数据")
             return True
         
-        logger.info(f"步骤6完成: 去除噪声后剩余 {len(filtered_df)} 条数据")
+        logger.info(f"去除噪声完成: 去除噪声后剩余 {len(filtered_df)} 条数据")
         
         # 步骤7: 添加分类
-        logger.info("=" * 50)
-        logger.info("步骤7: 添加分类")
         filtered_df = add_category(filtered_df)
         
         if filtered_df.empty:
-            logger.info("步骤7完成: 分类后无数据")
+            logger.info("分类完成: 分类后无数据")
             return True
         
-        logger.info("步骤7完成: 分类处理完成")
+        logger.info("分类完成: 所有数据已分类")
         
         # 步骤8: 添加打分
-        logger.info("=" * 50)
-        logger.info("步骤8: 添加打分")
         filtered_df = add_score(filtered_df)
-        logger.info("步骤8完成: 打分处理完成")
+        logger.info("打分完成:所有数据已打分")
         
         # 步骤9: 添加领域匹配
-        logger.info("=" * 50)
-        logger.info("步骤9: 添加领域匹配")
         filtered_df = add_concern(filtered_df)
-        logger.info("步骤9完成: 领域匹配处理完成")
+        logger.info("关注领域匹配完成: 所有数据已标注")
         
         # 步骤10: 添加标题和摘要
-        logger.info("=" * 50)
-        logger.info("步骤10: 添加标题和摘要")
         filtered_df = add_title_summary(filtered_df)
-        logger.info("步骤10完成: 标题和摘要处理完成")
+        logger.info("标题与摘要生成成功: 标题和摘要处理完成")
         
         # 步骤11: 格式校验
-        logger.info("=" * 50)
-        logger.info("步骤11: 格式校验")
-        
         valid_rows = []
         invalid_count = 0
         
@@ -221,20 +199,15 @@ def run_twitter_core() -> bool:
             return False
         
         validated_df = filtered_df.loc[valid_rows].copy()
-        logger.info(f"步骤11完成: 校验完成，有效数据 {len(validated_df)}/{len(filtered_df)} 条")
+        logger.info(f"数据校验完成，有效数据 {len(validated_df)}/{len(filtered_df)} 条")
         
         # 步骤12: 保存到数据库
-        logger.info("=" * 50)
-        logger.info("步骤12: 保存到数据库")
-        
         if save_twitter_data(validated_df, ignore_duplicate=True):
-            logger.info("步骤12完成: 数据保存成功")
+            pass
         else:
-            logger.error("步骤12失败: 数据保存失败")
+            logger.error("数据保存失败")
             return False
-        
-        logger.info("=" * 50)
-        logger.info("Twitter核心处理流程完成")
+            
         return True
         
     except Exception as e:

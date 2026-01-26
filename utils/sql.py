@@ -48,7 +48,6 @@ class DatabaseManager:
             else:
                 self.connection = pymysql.connect(**self.connection_config)
             
-            logger.info(f"成功连接到数据库服务器: {self.config.get('host', 'unknown')}")
             return True
             
         except OperationalError as e:
@@ -62,7 +61,6 @@ class DatabaseManager:
         """关闭数据库连接"""
         if self.connection:
             self.connection.close()
-            logger.info("数据库连接已关闭")
             self.connection = None
     
     def create_database_if_not_exists(self) -> bool:
@@ -91,9 +89,8 @@ class DatabaseManager:
                 # 创建数据库
                 cursor.execute(f"CREATE DATABASE `{self.database_name}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci")
                 self.connection.commit()
-                logger.info(f"成功创建数据库: {self.database_name}")
             else:
-                logger.info(f"数据库已存在: {self.database_name}")
+                pass
             
             cursor.close()
             self.close()
@@ -270,9 +267,7 @@ class DatabaseManager:
             
             # 过滤出不在数据库中的值
             non_existing = [v for v in values if v not in existing_set]
-            
-            logger.info(f"输入 {len(values)} 个值，数据库中已存在 {len(existing_set)} 个，过滤后剩余 {len(non_existing)} 个")
-            
+                        
             return non_existing
             
         except ProgrammingError as e:

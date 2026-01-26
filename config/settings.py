@@ -13,7 +13,6 @@ load_dotenv(dotenv_path=env_path)
 
 # Twitter RSSHub配置
 rsshub_ip_twitter: str = os.getenv('RSSHUB_IP_TWITTER', '')
-rsshub_key_twitter: str = os.getenv('RSSHUB_KEY_TWITTER', '')
 
 # Youtube RSSHub配置
 rsshub_ip_youtube: str = os.getenv('RSSHUB_IP_YOUTUBE', '')

@@ -38,16 +38,10 @@ def call_qwen(prompt: str, max_retries: int = 3) -> Optional[str]:
     # 设置API Key
     dashscope.api_key = qwen_api_key
     
-    logger.info(f"开始调用Qwen模型: {qwen_model}")
-    print(f"[llm_utils] 开始调用Qwen模型: {qwen_model}")
-    logger.info(f"提示词长度: {len(prompt)} 字符")
-    print(f"[llm_utils] 提示词长度: {len(prompt)} 字符")
+    # logger.info(f"提示词长度: {len(prompt)} 字符")
     
     for attempt in range(1, max_retries + 1):
         try:
-            logger.info(f"第 {attempt} 次尝试调用API")
-            print(f"[llm_utils] 第 {attempt} 次尝试调用API")
-            
             # 调用Qwen API
             response = Generation.call(
                 model=qwen_model,
@@ -60,14 +54,12 @@ def call_qwen(prompt: str, max_retries: int = 3) -> Optional[str]:
                 if hasattr(response, 'output') and response.output:
                     if hasattr(response.output, 'text'):
                         text = response.output.text
-                        logger.info(f"成功获取Qwen响应，长度: {len(text)} 字符")
-                        print(f"[llm_utils] 成功获取Qwen响应，长度: {len(text)} 字符")
+                        # logger.info(f"成功获取Qwen响应，长度: {len(text)} 字符")
                         return text
                     elif hasattr(response.output, 'choices') and response.output.choices:
                         # 兼容message格式
                         text = response.output.choices[0].message.content
-                        logger.info(f"成功获取Qwen响应，长度: {len(text)} 字符")
-                        print(f"[llm_utils] 成功获取Qwen响应，长度: {len(text)} 字符")
+                        # logger.info(f"成功获取Qwen响应，长度: {len(text)} 字符")
                         return text
                     else:
                         logger.warning("响应中未找到text或choices")
@@ -88,8 +80,6 @@ def call_qwen(prompt: str, max_retries: int = 3) -> Optional[str]:
             
             # 如果不是最后一次尝试，继续重试
             if attempt < max_retries:
-                logger.info(f"等待后重试...")
-                print(f"[llm_utils] 等待后重试...")
                 continue
     
     # 所有重试都失败

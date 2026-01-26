@@ -91,8 +91,6 @@ def _write_noise_file(noise_data: NoiseData) -> None:
             # 其余行写入ID
             for noise_id in sorted(noise_data.ids):
                 f.write(f"{noise_id}\n")
-
-        logger.info(f"已更新噪音ID文件 twitter_noise.txt，当前噪音ID数量: {len(noise_data.ids)}")
     except OSError as exc:
         logger.warning(f"写入 twitter_noise.txt 失败: {exc}")
 
