@@ -8,7 +8,7 @@ from pymysql import Connection, cursors
 from pymysql.err import OperationalError, IntegrityError, ProgrammingError
 import logging
 
-from config.database import twitter_config, youtube_config
+from config.database import twitter_config, youtube_config, arxiv_config
 from utils.logger import get_logger
 
 
@@ -214,6 +214,8 @@ class DatabaseManager:
         if limit:
             sql += f" LIMIT {limit}"
         
+        return self.execute_query(sql, params, fetch=True)
+        
     def filter_non_existing(self, values: List[Any], field: str, table: str, database: Optional[str] = None) -> List[Any]:
         """
         过滤出数据库中不存在的值
@@ -394,4 +396,15 @@ def get_youtube_db() -> DatabaseManager:
         DatabaseManager: 数据库管理器实例
     """
     return DatabaseManager(youtube_config)
+
+
+# 便捷函数：获取arXiv数据库管理器实例
+def get_arxiv_db() -> DatabaseManager:
+    """
+    获取arXiv数据库管理器实例
+    
+    Returns:
+        DatabaseManager: 数据库管理器实例
+    """
+    return DatabaseManager(arxiv_config)
 

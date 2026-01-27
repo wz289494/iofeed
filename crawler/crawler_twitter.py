@@ -14,6 +14,15 @@ from utils.logger import get_logger
 # 初始化日志记录器
 logger = get_logger('crawler_twitter')
 
+# 反爬浏览器头
+BROWSER_HEADERS = {
+    'Upgrade-Insecure-Requests': '1',
+    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/144.0.0.0 Safari/537.36',
+    'sec-ch-ua': '"Not(A:Brand";v="8", "Chromium";v="144", "Google Chrome";v="144"',
+    'sec-ch-ua-mobile': '?0',
+    'sec-ch-ua-platform': '"Windows"'
+}
+
 def crawl_twitter_user(
     username: str,
     max_retries: int = 3,
@@ -35,8 +44,8 @@ def crawl_twitter_user(
     
     for attempt in range(1, max_retries + 1):
         try:
-            # 发送GET请求
-            response = requests.get(url, timeout=30)
+            # 发送GET请求（带浏览器头）
+            response = requests.get(url, headers=BROWSER_HEADERS, timeout=30)
             
             # 检查响应状态
             if response.status_code == 200:

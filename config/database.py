@@ -42,3 +42,21 @@ youtube_config = {
     'database': 'youtube',
     'charset': 'utf8mb4'
 }
+
+# arXiv数据库配置
+arxiv_config = {
+    'host': 'localhost',
+    'port': 3306,
+    'user': 'root',
+    'password': db_password,
+    'database': 'arxiv',
+    'charset': 'utf8mb4'
+}
+
+# Redis配置
+redis_config = {
+    'host': 'localhost',
+    'port': 6379,
+    'db': 0,
+    'decode_responses': True
+}

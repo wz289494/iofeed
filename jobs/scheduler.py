@@ -1,14 +1,17 @@
 """
 任务调度程序
-定时执行Twitter、YouTube核心处理流程
+定时执行Twitter、YouTube、arXiv核心处理流程
 """
 import schedule
 import time
 import logging
 from core.twitter_core import run_twitter_core
 from core.youtube_core import run_youtube_core
+from core.arxiv_core import run_arxiv_core
 from utils.logger import setup_logger, get_logger
 from config.settings import scheduler_interval_minutes
+from apis.api_ops import update_redis_home
+
 
 
 # 初始化日志记录器
@@ -17,7 +20,8 @@ logger = get_logger('scheduler')
 
 def run_scheduled_task():
     """
-    执行定时任务（Twitter、YouTube）
+    执行定时任务（Twitter、YouTube、arXiv）
+    所有爬虫运行完成后，更新Redis home数据
     """
     # Twitter
     try:
@@ -43,11 +47,34 @@ def run_scheduled_task():
         import traceback
         logger.error(traceback.format_exc())
 
+    # arXiv
+    try:
+        success = run_arxiv_core()
+        if success:
+            logger.info("arXiv定时任务执行成功")
+        else:
+            logger.error("arXiv定时任务执行失败")
+    except Exception as e:
+        logger.error(f"arXiv定时任务执行时发生错误: {str(e)}")
+        import traceback
+        logger.error(traceback.format_exc())
+    
+    # 所有爬虫运行完成后，更新Redis home数据
+    try:
+        if update_redis_home():
+            logger.info("Redis home数据更新成功")
+        else:
+            logger.error("Redis home数据更新失败")
+    except Exception as e:
+        logger.error(f"更新Redis home数据时发生错误: {str(e)}")
+        import traceback
+        logger.error(traceback.format_exc())
+
 
 def start_scheduler():
     """
     启动调度器
-    根据配置的间隔时间运行 twitter_core、youtube_core 程序
+    根据配置的间隔时间运行 twitter_core、youtube_core、arxiv_core 程序
     """
     logger.info("调度器启动")
 

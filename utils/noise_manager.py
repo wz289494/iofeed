@@ -22,6 +22,7 @@ logger = get_logger("noise_manager")
 # 存储设置
 NOISE_FILE_PATH = Path(__file__).parent.parent / "config" / "noise" / "twitter_noise.txt"
 YOUTUBE_NOISE_FILE_PATH = Path(__file__).parent.parent / "config" / "noise" / "youtube_noise.txt"
+ARXIV_NOISE_FILE_PATH = Path(__file__).parent.parent / "config" / "noise" / "arxiv_noise.txt"
 NOISE_RETENTION_DAYS = 7
 DATE_FORMAT = "%Y-%m-%d %H:%M:%S"
 
@@ -200,4 +201,57 @@ def update_youtube_noise_ids(new_noise_ids: Iterable[int]) -> None:
         noise_data = NoiseData(last_update=now, ids=merged_ids)
 
     _write_noise_file(noise_data, YOUTUBE_NOISE_FILE_PATH)
+
+
+def load_arxiv_noise_ids() -> Set[int]:
+    """
+    加载当前有效的arXiv噪音ID集合
+
+    - 如果文件不存在或格式无效，返回空集合
+    - 如果距离上次更新时间超过 NOISE_RETENTION_DAYS，则视为过期，返回空集合
+
+    Returns:
+        Set[int]: 当前有效的噪音ID集合
+    """
+    noise_data = _read_noise_file(ARXIV_NOISE_FILE_PATH)
+    if not noise_data:
+        return set()
+
+    now = datetime.now()
+    if now - noise_data.last_update > timedelta(days=NOISE_RETENTION_DAYS):
+        logger.info("arXiv噪音ID文件已超过保留期，将在下次更新时覆盖重建")
+        return set()
+
+    return set(noise_data.ids)
+
+
+def update_arxiv_noise_ids(new_noise_ids: Iterable[int]) -> None:
+    """
+    使用新的arXiv噪音ID集合更新本地记录
+
+    规则：
+    - 如果现有文件不存在或已过保留期：直接以 new_noise_ids 重建文件
+    - 否则：在原有ID基础上合并新ID，更新时间为当前时间
+
+    Args:
+        new_noise_ids: 本次识别得到的噪音ID迭代器
+    """
+    new_ids_set: Set[int] = {int(i) for i in new_noise_ids if i is not None}
+    if not new_ids_set:
+        # 本次没有新增噪音，无需写入
+        return
+
+    existing = _read_noise_file(ARXIV_NOISE_FILE_PATH)
+    now = datetime.now()
+
+    if existing is None or now - existing.last_update > timedelta(days=NOISE_RETENTION_DAYS):
+        # 直接覆盖重建
+        noise_data = NoiseData(last_update=now, ids=new_ids_set)
+    else:
+        # 合并旧ID与新ID
+        merged_ids = set(existing.ids)
+        merged_ids.update(new_ids_set)
+        noise_data = NoiseData(last_update=now, ids=merged_ids)
+
+    _write_noise_file(noise_data, ARXIV_NOISE_FILE_PATH)
 
