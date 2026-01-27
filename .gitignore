@@ -1,30 +1,120 @@
-# 虚拟环境
-venv/
-env/
-ENV/
-
-# 环境变量文件（包含敏感信息）
-.env
-
-# Python缓存文件
+# Python
 __pycache__/
 *.py[cod]
 *$py.class
 *.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+pip-wheel-metadata/
+share/python-wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
+venv/
+env/
+ENV/
+env.bak/
+venv.bak/
+.venv
+
+# 环境变量文件
+.env
+.env.local
+.env.*.local
 
 # IDE
 .vscode/
 .idea/
 *.swp
 *.swo
+*~
+.DS_Store
 
 # 日志文件
+logs/
 *.log
 
-# 数据库文件
+# 数据库
 *.db
 *.sqlite
+*.sqlite3
+
+# Node.js / Frontend
+webui/node_modules/
+webui/dist/
+webui/.vite/
+webui/.next/
+webui/.nuxt/
+webui/.cache/
+webui/.parcel-cache/
+webui/.turbo/
+webui/.vercel/
+webui/.output/
+webui/.svelte-kit/
+webui/.pnpm-store/
+webui/.yarn/
+webui/.pnp.*
+webui/.yarn/cache
+webui/.yarn/unplugged
+webui/.yarn/build-state.yml
+webui/.yarn/install-state.gz
+webui/.pnp.js
+webui/.yarn-integrity
+webui/package-lock.json
+webui/yarn.lock
+webui/pnpm-lock.yaml
+
+# 构建产物
+*.pyc
+*.pyo
+*.pyd
+.Python
+*.so
+*.dylib
+*.dll
+
+# 测试覆盖率
+.coverage
+.coverage.*
+htmlcov/
+.pytest_cache/
+.tox/
+.hypothesis/
+
+# Jupyter Notebook
+.ipynb_checkpoints
 
 # 临时文件
 *.tmp
 *.temp
+*.bak
+*.swp
+*.swo
+
+# 系统文件
+Thumbs.db
+.DS_Store
+desktop.ini
+
+# 配置文件（包含敏感信息）
+config/twitter_account.json
+config/youtube_account.json
+
+# Redis 数据
+dump.rdb
+
+# 其他
+*.orig
+*.rej

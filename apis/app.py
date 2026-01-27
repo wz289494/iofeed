@@ -2,8 +2,11 @@
 FastAPI应用入口
 提供数据查询API接口
 """
+import sys
+import platform
 from fastapi import FastAPI, Query
 from fastapi.responses import JSONResponse
+from fastapi.middleware.cors import CORSMiddleware
 from typing import Optional
 
 from apis.api_ops import (
@@ -15,12 +18,20 @@ from apis.api_ops import (
 )
 from utils.logger import get_logger
 
-
 # 初始化日志记录器
 logger = get_logger('api_app')
 
 # 创建FastAPI应用
 app = FastAPI(title="IOFeed API", description="数据查询API接口")
+
+# 配置CORS，允许前端跨域访问
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:5173", "http://localhost:3000", "http://127.0.0.1:5173"],  # 前端开发服务器地址
+    allow_credentials=True,
+    allow_methods=["*"],  # 允许所有HTTP方法
+    allow_headers=["*"],  # 允许所有请求头
+)
 
 
 @app.get("/home")
@@ -33,10 +44,20 @@ async def get_home():
     """
     try:
         data = get_home_data()
-        return JSONResponse(content=data)
+        logger.info(f"获取home数据成功，数据类型: {type(data)}, 包含keys: {list(data.keys()) if isinstance(data, dict) else 'N/A'}")
+        
+        # 统一处理：如果是包装格式，提取data；否则直接返回
+        if isinstance(data, dict) and 'code' in data and 'data' in data:
+            # 包装格式，提取data部分
+            return JSONResponse(content=data['data'])
+        else:
+            # 直接数据格式
+            return JSONResponse(content=data)
             
     except Exception as e:
         logger.error(f"获取home数据失败: {str(e)}")
+        import traceback
+        logger.error(traceback.format_exc())
         return JSONResponse(
             status_code=500,
             content={

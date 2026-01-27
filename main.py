@@ -13,8 +13,18 @@ def start_api_server():
     """
     启动FastAPI服务（在后台线程运行）
     """
+    import sys
+    import platform
+    import warnings
+    
     try:
-        uvicorn.run("apis.app:app", host="0.0.0.0", port=8002, log_level="info")
+        
+        uvicorn.run(
+            "apis.app:app", 
+            host="0.0.0.0", 
+            port=8002, 
+            log_level="info"
+        )
     except Exception as e:
         from utils.logger import get_logger
         logger = get_logger('main')
