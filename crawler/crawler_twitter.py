@@ -17,7 +17,7 @@ logger = get_logger('crawler_twitter')
 def crawl_twitter_user(
     username: str,
     max_retries: int = 3,
-    retry_delay: float = 2.0
+    retry_delay: float = 2.5
 ) -> Optional[Response]:
     """
     爬取指定Twitter用户的时间线数据
@@ -31,7 +31,7 @@ def crawl_twitter_user(
         Response: requests响应对象，如果失败则返回None
     """
     # 构建RSSHub API URL
-    url = f"{rsshub_ip_twitter}/twitter/user/{username}"
+    url = f"{rsshub_ip_twitter}/twitter/user/{username}?key=my-secret-key"
     
     for attempt in range(1, max_retries + 1):
         try:
@@ -46,6 +46,9 @@ def crawl_twitter_user(
                     f"爬取Twitter用户 {username} 失败，状态码: {response.status_code}，"
                     f"响应内容: {response.text[:100]}"
                 )
+            # 如果不是最后一次尝试，等待后重试
+            if attempt < max_retries:
+                time.sleep(retry_delay)
                 
         except requests.exceptions.RequestException as e:
             logger.error(

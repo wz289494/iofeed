@@ -3,10 +3,15 @@ YouTube数据增强模块
 提供YouTube数据的各种增强处理功能
 """
 import json
+import time
 from typing import Optional
+from urllib.parse import quote
 import pandas as pd
+import requests
 
 from config.prompt.youtube_noise import YOUTUBE_NOISE_PROMPT
+from config.prompt.youtube_outline import YOUTUBE_OUTLINE_PROMPT
+from config.prompt.youtube_summary import YOUTUBE_SUMMARY_PROMPT
 from config.prompt.youtube_translate import YOUTUBE_TRANSLATE_PROMPT
 from utils.llm import call_qwen
 from utils.logger import get_logger
@@ -15,6 +20,28 @@ from utils.noise_manager import load_youtube_noise_ids, update_youtube_noise_ids
 
 # 初始化日志记录器
 logger = get_logger('augmenter_youtube')
+
+
+def _extract_summary_from_sum_tags(raw: str) -> str:
+    """
+    从模型输出中提取两个 -sum 标签之间的摘要内容。
+
+    Args:
+        raw: 模型原始输出
+
+    Returns:
+        str: 提取的摘要正文，若未找到有效标签则返回空字符串
+    """
+    if not raw or not isinstance(raw, str):
+        return ''
+    tag = '-sum'
+    i = raw.find(tag)
+    if i == -1:
+        return ''
+    j = raw.find(tag, i + len(tag))
+    if j == -1:
+        return ''
+    return raw[i + len(tag) : j].strip()
 
 
 def base_augment(df: pd.DataFrame) -> pd.DataFrame:
@@ -228,4 +255,145 @@ def translate_title_description(df: pd.DataFrame) -> pd.DataFrame:
     success_count = len(result_df[(result_df['title_cn'] != '') & (result_df['description_cn'] != '')])
     logger.info(f"翻译完成，成功翻译 {success_count}/{len(result_df)} 条数据")
     
+    return result_df
+
+
+def add_subtitle(df: pd.DataFrame) -> pd.DataFrame:
+    """
+    获取英文字幕：根据 link 列构造请求，调用字幕接口，为每条视频获取字幕。
+    严格控制每 3 秒请求一次；优先提取 en，无 en 则该行 subtitle 为空。
+
+    接口示例：
+    {"status":"success","url":"...","subtitles":{"en":"...", ...}}
+
+    Args:
+        df: 输入的 DataFrame，必须包含 link 列
+
+    Returns:
+        pd.DataFrame: 新增 subtitle 列的 DataFrame
+    """
+    if df is None or df.empty:
+        logger.warning("输入的DataFrame为空")
+        return pd.DataFrame()
+
+    if 'link' not in df.columns:
+        logger.error("DataFrame中缺少link列")
+        return pd.DataFrame()
+
+    result_df = df.copy()
+    result_df['subtitle'] = ''
+
+    base_url = "http://101.126.152.122:9000/youtubesubtitle"
+
+    for idx, row in result_df.iterrows():
+        link = row.get('link')
+        if pd.isna(link) or not str(link).strip():
+            logger.warning(f"第 {idx} 行 link 为空，跳过")
+            continue
+
+        link = str(link).strip()
+
+        try:
+            api_url = f"{base_url}?url={quote(link, safe='')}"
+            resp = requests.get(api_url, timeout=30)
+            if resp.status_code != 200:
+                logger.warning(f"第 {idx} 行字幕接口请求失败，状态码: {resp.status_code}")
+                time.sleep(3)
+                continue
+
+            data = resp.json()
+            if data.get('status') != 'success':
+                logger.warning(f"第 {idx} 行字幕接口返回 status 非 success，跳过")
+                time.sleep(3)
+                continue
+
+            subtitles = data.get('subtitles') or {}
+            en_text = subtitles.get('en')
+            if en_text:
+                result_df.at[idx, 'subtitle'] = en_text
+                logger.info(f"第 {idx} 行获取英文字幕成功")
+            else:
+                logger.info(f"第 {idx} 行无 en 字幕，跳过")
+        except requests.exceptions.RequestException as e:
+            logger.warning(f"第 {idx} 行字幕请求异常: {str(e)}")
+        except json.JSONDecodeError as e:
+            logger.warning(f"第 {idx} 行字幕响应 JSON 解析失败: {str(e)}")
+        except Exception as e:
+            logger.error(f"第 {idx} 行获取字幕时发生错误: {str(e)}")
+
+        time.sleep(3)
+
+    success_count = (result_df['subtitle'] != '').sum()
+    logger.info(f"字幕获取完成，成功 {success_count}/{len(result_df)} 条")
+
+    return result_df
+
+
+def add_summary(df: pd.DataFrame) -> pd.DataFrame:
+    """
+    根据 subtitle 列生成大纲与完整摘要，新增 summary 列。
+
+    流程：先按提示词生成两级大纲（### / ####），再按 outline + subtitle 生成
+    结构化摘要；摘要输出包裹在两个 -sum 标签内，解析后写入 summary。
+
+    Args:
+        df: 输入的 DataFrame，必须包含 subtitle 列
+
+    Returns:
+        pd.DataFrame: 新增 summary 列的 DataFrame
+    """
+    if df is None or df.empty:
+        logger.warning("输入的DataFrame为空")
+        return pd.DataFrame()
+
+    if 'subtitle' not in df.columns:
+        logger.error("DataFrame中缺少subtitle列")
+        return pd.DataFrame()
+
+    result_df = df.copy()
+    result_df['summary'] = ''
+
+    for idx, row in result_df.iterrows():
+        subtitle = row.get('subtitle')
+        if pd.isna(subtitle) or not str(subtitle).strip():
+            logger.warning(f"第 {idx} 行 subtitle 为空，跳过")
+            continue
+
+        subtitle = str(subtitle).strip()
+
+        try:
+            # 1. 生成大纲
+            outline_prompt = YOUTUBE_OUTLINE_PROMPT + subtitle
+            outline_resp = call_qwen(outline_prompt)
+            if not outline_resp:
+                logger.warning(f"第 {idx} 行大纲生成调用 Qwen 失败，跳过")
+                continue
+
+            outline = outline_resp.strip()
+            if not outline:
+                logger.warning(f"第 {idx} 行大纲为空，跳过")
+                continue
+
+            # 2. 根据 outline + subtitle 生成摘要
+            summary_prompt = YOUTUBE_SUMMARY_PROMPT.format(outline=outline, text=subtitle)
+            summary_resp = call_qwen(summary_prompt)
+            if not summary_resp:
+                logger.warning(f"第 {idx} 行摘要生成调用 Qwen 失败，跳过")
+                continue
+
+            # 3. 解析 -sum 标签内的内容
+            summary_text = _extract_summary_from_sum_tags(summary_resp)
+            if summary_text:
+                result_df.at[idx, 'summary'] = summary_text
+                logger.info(f"第 {idx} 行摘要生成成功")
+            else:
+                logger.warning(f"第 {idx} 行未解析到 -sum 标签内摘要，跳过")
+
+        except Exception as e:
+            logger.error(f"第 {idx} 行 add_summary 处理时发生错误: {str(e)}")
+            continue
+
+    success_count = (result_df['summary'] != '').sum()
+    logger.info(f"摘要生成完成，成功 {success_count}/{len(result_df)} 条")
+
     return result_df

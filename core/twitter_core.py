@@ -43,7 +43,7 @@ def run_twitter_core() -> bool:
         logger.info("Twitter数据库检验成功")
         
         # 步骤2: 读取账号列表
-        account_file = Path(__file__).parent.parent / 'config' / 'account.json'
+        account_file = Path(__file__).parent.parent / 'config' / 'twitter_account.json'
         
         if not account_file.exists():
             logger.error(f"步骤2失败: 账号配置文件不存在: {account_file}")

@@ -8,7 +8,7 @@ from pymysql import Connection, cursors
 from pymysql.err import OperationalError, IntegrityError, ProgrammingError
 import logging
 
-from config.database import twitter_config
+from config.database import twitter_config, youtube_config
 from utils.logger import get_logger
 
 
@@ -383,4 +383,15 @@ def get_twitter_db() -> DatabaseManager:
         DatabaseManager: 数据库管理器实例
     """
     return DatabaseManager(twitter_config)
+
+
+# 便捷函数：获取YouTube数据库管理器实例
+def get_youtube_db() -> DatabaseManager:
+    """
+    获取YouTube数据库管理器实例
+    
+    Returns:
+        DatabaseManager: 数据库管理器实例
+    """
+    return DatabaseManager(youtube_config)
 

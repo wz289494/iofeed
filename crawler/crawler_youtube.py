@@ -17,7 +17,7 @@ logger = get_logger('crawler_youtube')
 def crawl_youtube_user(
     username: str,
     max_retries: int = 3,
-    retry_delay: float = 2.0
+    retry_delay: float = 2.5
 ) -> Optional[Response]:
     """
     爬取指定YouTube用户/频道的数据
@@ -50,6 +50,9 @@ def crawl_youtube_user(
                     f"爬取YouTube用户 {username} 失败，状态码: {response.status_code}，"
                     f"响应内容: {response.text[:100]}"
                 )
+            # 如果不是最后一次尝试，等待后重试
+            if attempt < max_retries:
+                time.sleep(retry_delay)
                 
         except requests.exceptions.RequestException as e:
             logger.error(
