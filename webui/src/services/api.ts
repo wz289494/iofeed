@@ -1,12 +1,14 @@
 /**
  * API服务模块
  * 提供与后端API的交互功能
- * 开发机：localhost:8002；生产机（如 8.135.28.82:5173）：同 host + 8002
+ * 始终使用「当前页面所在 host + 8002」作为后端地址，与前端同源规避跨域：
+ * - 访问 http://8.135.28.82:5173 时请求 http://8.135.28.82:8002
+ * - 访问 http://localhost:5173 时请求 http://localhost:8002
  */
 const API_BASE_URL =
-  import.meta.env.DEV
-    ? 'http://localhost:8002'
-    : `${typeof window !== 'undefined' ? window.location.protocol : 'http:'}//${typeof window !== 'undefined' ? window.location.hostname : 'localhost'}:8002`;
+  typeof window !== 'undefined'
+    ? `${window.location.protocol}//${window.location.hostname}:8002`
+    : 'http://localhost:8002';
 
 export interface ApiResponse<T> {
   code: number;
