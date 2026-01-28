@@ -23,9 +23,15 @@ DATE_LOG=$(date +%Y-%m-%d)
 BACKEND_LOG="$LOG_DIR/backend-$DATE_LOG.log"
 FRONTEND_LOG="$LOG_DIR/frontend-$DATE_LOG.log"
 
+# 后端使用虚拟环境 Python（有 venv 时优先用 venv/bin/python）
+PYTHON="python"
+if [ -x "$ROOT/venv/bin/python" ]; then
+    PYTHON="$ROOT/venv/bin/python"
+fi
+
 # 后台启动后端（彻底脱离终端，按日期写 log）
 if check_port 8002; then
-    nohup python main.py >> "$BACKEND_LOG" 2>&1 &
+    nohup "$PYTHON" main.py >> "$BACKEND_LOG" 2>&1 &
     disown $!  # 让进程脱离当前会话
     echo "后端已启动 (端口 8002)，日志: $BACKEND_LOG"
 fi
