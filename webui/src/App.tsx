@@ -80,8 +80,12 @@ function App() {
     TWITTER_CATEGORIES.forEach(cat => {
       grouped[cat] = [];
     });
+    
+    // 添加"未分类"分组，用于显示category为null的项
+    const UNCATEGORIZED_KEY = '__uncategorized__';
+    grouped[UNCATEGORIZED_KEY] = [];
 
-    // 分组（只分组有category且在定义列表中的项）
+    // 分组（包括有category和没有category的项）
     filtered.forEach(item => {
       if (item.category) {
         // 如果category在定义列表中，直接分组
@@ -94,8 +98,10 @@ function App() {
           }
           grouped[item.category].push(item);
         }
+      } else {
+        // category为null的项也显示，放入"未分类"分组
+        grouped[UNCATEGORIZED_KEY].push(item);
       }
-      // category为null的项不分组（不显示）
     });
 
     // 每个分组内按score排序（降序）
@@ -119,8 +125,12 @@ function App() {
     ARXIV_CATEGORIES.forEach(cat => {
       grouped[cat] = [];
     });
+    
+    // 添加"未分类"分组，用于显示category为null的项
+    const UNCATEGORIZED_KEY = '__uncategorized__';
+    grouped[UNCATEGORIZED_KEY] = [];
 
-    // 分组（只分组有category且能映射到显示分类的项）
+    // 分组（包括有category和没有category的项）
     filtered.forEach(item => {
       if (item.category) {
         const displayCategory = mapArxivCategory(item.category);
@@ -137,8 +147,10 @@ function App() {
           }
           grouped[item.category].push(item);
         }
+      } else {
+        // category为null的项也显示，放入"未分类"分组
+        grouped[UNCATEGORIZED_KEY].push(item);
       }
-      // category为null的项不分组（不显示）
     });
 
     return grouped;
@@ -254,7 +266,7 @@ function App() {
                   </div>
                   <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                     {Object.keys(groupedTwitter)
-                      .filter(category => groupedTwitter[category].length > 0)
+                      .filter(category => category !== '__uncategorized__' && groupedTwitter[category].length > 0)
                       .map(category => {
                         const items = groupedTwitter[category];
                         return items.map(item => (
@@ -265,6 +277,14 @@ function App() {
                           />
                         ));
                       })}
+                    {/* 显示未分类的项 */}
+                    {groupedTwitter['__uncategorized__']?.length > 0 && groupedTwitter['__uncategorized__'].map(item => (
+                      <TwitterCard 
+                        key={item.id} 
+                        item={item}
+                        onClick={() => handleCardClick('twitter', item)}
+                      />
+                    ))}
                   </div>
                 </section>
               )}
@@ -299,7 +319,7 @@ function App() {
                   </div>
                   <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                     {Object.keys(groupedArxiv)
-                      .filter(category => groupedArxiv[category].length > 0)
+                      .filter(category => category !== '__uncategorized__' && groupedArxiv[category].length > 0)
                       .map(category => {
                         const items = groupedArxiv[category];
                         return items.map(item => (
@@ -310,6 +330,14 @@ function App() {
                           />
                         ));
                       })}
+                    {/* 显示未分类的项 */}
+                    {groupedArxiv['__uncategorized__']?.length > 0 && groupedArxiv['__uncategorized__'].map(item => (
+                      <ArxivCard 
+                        key={item.id} 
+                        item={item}
+                        onClick={() => handleCardClick('arxiv', item)}
+                      />
+                    ))}
                   </div>
                 </section>
               )}
