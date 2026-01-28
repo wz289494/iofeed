@@ -63,9 +63,20 @@ export const ARXIV_CATEGORY_COLORS: Record<string, string> = {
 };
 
 /**
- * 将arXiv的category（如cs.AI）映射到显示分类
+ * 将arXiv的category映射到显示分类
+ * 支持两种格式：
+ * 1. 原始格式（如cs.AI）-> 映射到中文分类名
+ * 2. 中文分类名（如"基础架构与预训练"）-> 直接使用
+ * 如果category为null或不在映射表中，返回null（不显示标签）
  */
-export function mapArxivCategory(category: string | null): string {
-  if (!category) return '未分类';
-  return ARXIV_CATEGORY_MAP[category] || '未分类';
+export function mapArxivCategory(category: string | null): string | null {
+  if (!category) return null;
+  
+  // 如果已经是中文分类名（在ARXIV_CATEGORIES中），直接返回
+  if (ARXIV_CATEGORIES.includes(category as any)) {
+    return category;
+  }
+  
+  // 否则尝试从映射表转换（cs.AI -> 中文分类名）
+  return ARXIV_CATEGORY_MAP[category] || null;
 }

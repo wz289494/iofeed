@@ -25,7 +25,7 @@ export function ArxivCard({ item, onClick }: ArxivCardProps) {
   };
 
   const displayCategory = mapArxivCategory(item.category);
-  const categoryColor = ARXIV_CATEGORY_COLORS[displayCategory] || '';
+  const categoryColor = displayCategory ? (ARXIV_CATEGORY_COLORS[displayCategory] || '') : '';
 
   return (
     <Card 
@@ -73,10 +73,12 @@ export function ArxivCard({ item, onClick }: ArxivCardProps) {
             <Calendar className="w-3 h-3" />
             <span>{formatDate(item.pubdate)}</span>
           </div>
-          <Badge className={cn("text-xs border", categoryColor)}>
-            <Tag className="w-3 h-3 mr-1" />
-            {displayCategory}
-          </Badge>
+          {displayCategory && (
+            <Badge className={cn("text-xs border", categoryColor)}>
+              <Tag className="w-3 h-3 mr-1" />
+              {displayCategory}
+            </Badge>
+          )}
         </div>
       </CardContent>
     </Card>

@@ -7,6 +7,7 @@ import threading
 import uvicorn
 from jobs.scheduler import start_scheduler
 from utils.logger import setup_logger
+from apis.api_ops import update_redis_home
 
 
 def start_api_server():
@@ -38,6 +39,19 @@ def main():
     """
     # 设置日志记录器
     logger = setup_logger('main', level=logging.INFO, console_output=True)
+
+    # 启动时初始化 Redis 缓存（计算并缓存 home 数据）
+    logger.info("开始初始化 Redis 缓存...")
+    try:
+        if update_redis_home():
+            logger.info("Redis 缓存初始化成功")
+        else:
+            logger.warning("Redis 缓存初始化失败，但继续启动服务")
+    except Exception as e:
+        logger.error(f"Redis 缓存初始化时发生错误: {str(e)}")
+        import traceback
+        logger.error(traceback.format_exc())
+        logger.warning("Redis 缓存初始化失败，但继续启动服务")
 
     # 在后台线程启动API服务
     api_thread = threading.Thread(target=start_api_server, daemon=True)

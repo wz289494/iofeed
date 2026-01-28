@@ -76,20 +76,26 @@ function App() {
     const filtered = filterItems(newsData.twitter);
     const grouped: Record<string, TwitterItem[]> = {};
     
-    // 初始化分组
+    // 初始化分组（只初始化有定义的分类）
     TWITTER_CATEGORIES.forEach(cat => {
       grouped[cat] = [];
     });
-    grouped['未分类'] = [];
 
-    // 分组
+    // 分组（只分组有category且在定义列表中的项）
     filtered.forEach(item => {
-      const category = item.category || '未分类';
-      if (grouped[category]) {
-        grouped[category].push(item);
-      } else {
-        grouped['未分类'].push(item);
+      if (item.category) {
+        // 如果category在定义列表中，直接分组
+        if (grouped[item.category]) {
+          grouped[item.category].push(item);
+        } else {
+          // category不在定义列表中，创建一个动态分组（用于显示）
+          if (!grouped[item.category]) {
+            grouped[item.category] = [];
+          }
+          grouped[item.category].push(item);
+        }
       }
+      // category为null的项不分组（不显示）
     });
 
     // 每个分组内按score排序（降序）
@@ -109,20 +115,30 @@ function App() {
     const filtered = filterItems(newsData.arxiv);
     const grouped: Record<string, ArxivItem[]> = {};
     
-    // 初始化分组
+    // 初始化分组（只初始化有定义的分类）
     ARXIV_CATEGORIES.forEach(cat => {
       grouped[cat] = [];
     });
-    grouped['未分类'] = [];
 
-    // 分组
+    // 分组（只分组有category且能映射到显示分类的项）
     filtered.forEach(item => {
-      const displayCategory = mapArxivCategory(item.category);
-      if (grouped[displayCategory]) {
-        grouped[displayCategory].push(item);
-      } else {
-        grouped['未分类'].push(item);
+      if (item.category) {
+        const displayCategory = mapArxivCategory(item.category);
+        if (displayCategory) {
+          // 如果映射成功，分组到对应分类
+          if (!grouped[displayCategory]) {
+            grouped[displayCategory] = [];
+          }
+          grouped[displayCategory].push(item);
+        } else {
+          // category存在但无法映射，创建一个动态分组（用于显示）
+          if (!grouped[item.category]) {
+            grouped[item.category] = [];
+          }
+          grouped[item.category].push(item);
+        }
       }
+      // category为null的项不分组（不显示）
     });
 
     return grouped;
@@ -237,16 +253,18 @@ function App() {
                     <span className="text-sm text-muted-foreground">({stats.twitter})</span>
                   </div>
                   <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                    {Object.keys(groupedTwitter).map(category => {
-                      const items = groupedTwitter[category];
-                      return items.map(item => (
-                        <TwitterCard 
-                          key={item.id} 
-                          item={item}
-                          onClick={() => handleCardClick('twitter', item)}
-                        />
-                      ));
-                    })}
+                    {Object.keys(groupedTwitter)
+                      .filter(category => groupedTwitter[category].length > 0)
+                      .map(category => {
+                        const items = groupedTwitter[category];
+                        return items.map(item => (
+                          <TwitterCard 
+                            key={item.id} 
+                            item={item}
+                            onClick={() => handleCardClick('twitter', item)}
+                          />
+                        ));
+                      })}
                   </div>
                 </section>
               )}
@@ -280,16 +298,18 @@ function App() {
                     <span className="text-sm text-muted-foreground">({stats.arxiv})</span>
                   </div>
                   <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                    {Object.keys(groupedArxiv).map(category => {
-                      const items = groupedArxiv[category];
-                      return items.map(item => (
-                        <ArxivCard 
-                          key={item.id} 
-                          item={item}
-                          onClick={() => handleCardClick('arxiv', item)}
-                        />
-                      ));
-                    })}
+                    {Object.keys(groupedArxiv)
+                      .filter(category => groupedArxiv[category].length > 0)
+                      .map(category => {
+                        const items = groupedArxiv[category];
+                        return items.map(item => (
+                          <ArxivCard 
+                            key={item.id} 
+                            item={item}
+                            onClick={() => handleCardClick('arxiv', item)}
+                          />
+                        ));
+                      })}
                   </div>
                 </section>
               )}

@@ -4,6 +4,7 @@ API操作模块
 """
 from datetime import datetime, timedelta
 from typing import Dict, List, Any, Optional
+import re
 
 from utils.sql import get_twitter_db, get_youtube_db, get_arxiv_db
 from utils.redis import redis_set, redis_get, redis_exists
@@ -33,9 +34,70 @@ def format_date_for_query(date_str: str) -> str:
     return f"{current_year}-{month}-{day}"
 
 
+def parse_twitter_youtube_date(date_str: str) -> Optional[datetime]:
+    """
+    解析Twitter/YouTube的日期格式：Tue, 18 Nov 2025 22:29:42 GMT
+    
+    Args:
+        date_str: 日期字符串
+        
+    Returns:
+        datetime对象，解析失败返回None
+    """
+    if not date_str:
+        return None
+    try:
+        # 格式：Tue, 18 Nov 2025 22:29:42 GMT
+        # 使用strptime解析
+        return datetime.strptime(date_str, '%a, %d %b %Y %H:%M:%S %Z')
+    except (ValueError, TypeError) as e:
+        logger.warning(f"解析Twitter/YouTube日期失败: {date_str}, 错误: {str(e)}")
+        return None
+
+
+def parse_arxiv_date(date_str: str) -> Optional[datetime]:
+    """
+    解析arXiv的日期格式：2026-01-27T17:35:05Z
+    
+    Args:
+        date_str: 日期字符串
+        
+    Returns:
+        datetime对象，解析失败返回None
+    """
+    if not date_str:
+        return None
+    try:
+        # 格式：2026-01-27T17:35:05Z 或 2026-01-27T17:35:05+00:00
+        # 移除时区信息，统一处理
+        date_clean = date_str.replace('Z', '+00:00')
+        if '+' in date_clean or date_clean.count('-') == 3:
+            # 有时区信息
+            return datetime.fromisoformat(date_clean.replace('Z', '+00:00'))
+        else:
+            # 无时区信息，假设是UTC
+            return datetime.strptime(date_str, '%Y-%m-%dT%H:%M:%SZ')
+    except (ValueError, TypeError) as e:
+        logger.warning(f"解析arXiv日期失败: {date_str}, 错误: {str(e)}")
+        return None
+
+
+def extract_date_from_datetime(dt: datetime) -> str:
+    """
+    从datetime对象提取日期字符串（YYYY-MM-DD）
+    
+    Args:
+        dt: datetime对象
+        
+    Returns:
+        str: 日期字符串，格式为YYYY-MM-DD
+    """
+    return dt.strftime('%Y-%m-%d')
+
+
 def query_twitter_data_by_date(date_str: str, limit: Optional[int] = None) -> List[Dict[str, Any]]:
     """
-    查询Twitter数据库指定日期的数据
+    查询Twitter数据库指定日期的数据（严格按日期匹配）
     
     Args:
         date_str: 日期字符串，格式为YYYY-MM-DD
@@ -50,8 +112,7 @@ def query_twitter_data_by_date(date_str: str, limit: Optional[int] = None) -> Li
         return []
     
     try:
-        # 查询base表和content表、score表，通过JOIN获取完整数据
-        # 注意：pub_date是VARCHAR类型，使用LIKE匹配日期部分
+        # 查询所有数据，然后在Python中按日期严格过滤
         sql = """
         SELECT 
             b.id,
@@ -66,38 +127,52 @@ def query_twitter_data_by_date(date_str: str, limit: Optional[int] = None) -> Li
         FROM base b
         LEFT JOIN content c ON b.id = c.id
         LEFT JOIN score s ON b.id = s.id
-        WHERE b.pub_date LIKE %s
         ORDER BY b.pub_date DESC
         """
         
-        if limit:
-            sql += f" LIMIT {limit}"
-        
-        # 使用LIKE匹配日期（pub_date是VARCHAR类型）
-        date_pattern = f"{date_str}%"
-        results = db.execute_query(sql, (date_pattern,))
+        results = db.execute_query(sql)
         
         if not results:
             return []
         
-        # 转换为字典列表
+        # 解析目标日期
+        target_date = datetime.strptime(date_str, '%Y-%m-%d').date()
+        
+        # 转换为字典列表，并严格按日期过滤
         data_list = []
         for row in results:
-            data_list.append({
-                'id': row.get('id'),
-                'link': row.get('link'),
-                'pubdate': row.get('pub_date'),  # 注意：JSON中使用pubdate
-                'author': row.get('author'),
-                'category': row.get('category'),
-                'score': float(row['score']) if row.get('score') is not None else None,
-                'concern': row.get('concern'),
-                'title_cn': row.get('title_cn'),
-                'summary_cn': row.get('summary_cn')
-            })
+            pub_date_str = row.get('pub_date')
+            if not pub_date_str:
+                continue
+            
+            # 解析Twitter日期格式：Tue, 18 Nov 2025 22:29:42 GMT
+            pub_dt = parse_twitter_youtube_date(pub_date_str)
+            if pub_dt is None:
+                continue
+            
+            # 严格匹配日期（忽略时间部分）
+            if pub_dt.date() == target_date:
+                data_list.append({
+                    'id': row.get('id'),
+                    'link': row.get('link'),
+                    'pubdate': pub_date_str,  # 注意：JSON中使用pubdate
+                    'author': row.get('author'),
+                    'category': row.get('category'),
+                    'score': float(row['score']) if row.get('score') is not None else None,
+                    'concern': row.get('concern'),
+                    'title_cn': row.get('title_cn'),
+                    'summary_cn': row.get('summary_cn')
+                })
+                
+                # 如果设置了limit，达到数量后停止
+                if limit and len(data_list) >= limit:
+                    break
         
         return data_list
     except Exception as e:
         logger.error(f"查询Twitter数据失败: {str(e)}")
+        import traceback
+        logger.error(traceback.format_exc())
         return []
     finally:
         db.close()
@@ -105,7 +180,7 @@ def query_twitter_data_by_date(date_str: str, limit: Optional[int] = None) -> Li
 
 def query_youtube_data_by_date(date_str: str, limit: Optional[int] = None) -> List[Dict[str, Any]]:
     """
-    查询YouTube数据库指定日期的数据
+    查询YouTube数据库指定日期的数据（严格按日期匹配）
     
     Args:
         date_str: 日期字符串，格式为YYYY-MM-DD
@@ -120,8 +195,7 @@ def query_youtube_data_by_date(date_str: str, limit: Optional[int] = None) -> Li
         return []
     
     try:
-        # 查询base表和content表，通过JOIN获取完整数据
-        # 注意：pub_date是VARCHAR类型，使用LIKE匹配日期部分
+        # 查询所有数据，然后在Python中按日期严格过滤
         sql = """
         SELECT 
             b.id,
@@ -133,36 +207,50 @@ def query_youtube_data_by_date(date_str: str, limit: Optional[int] = None) -> Li
             c.summary
         FROM base b
         LEFT JOIN content c ON b.id = c.id
-        WHERE b.pub_date LIKE %s
         ORDER BY b.pub_date DESC
         """
         
-        if limit:
-            sql += f" LIMIT {limit}"
-        
-        # 使用LIKE匹配日期（pub_date是VARCHAR类型）
-        date_pattern = f"{date_str}%"
-        results = db.execute_query(sql, (date_pattern,))
+        results = db.execute_query(sql)
         
         if not results:
             return []
         
-        # 转换为字典列表
+        # 解析目标日期
+        target_date = datetime.strptime(date_str, '%Y-%m-%d').date()
+        
+        # 转换为字典列表，并严格按日期过滤
         data_list = []
         for row in results:
-            data_list.append({
-                'id': row.get('id'),
-                'link': row.get('link'),
-                'pub_date': row.get('pub_date'),
-                'author': row.get('author'),
-                'title_cn': row.get('title_cn'),
-                'description_cn': row.get('description_cn'),
-                'summary': row.get('summary')
-            })
+            pub_date_str = row.get('pub_date')
+            if not pub_date_str:
+                continue
+            
+            # 解析YouTube日期格式：Tue, 18 Nov 2025 22:29:42 GMT
+            pub_dt = parse_twitter_youtube_date(pub_date_str)
+            if pub_dt is None:
+                continue
+            
+            # 严格匹配日期（忽略时间部分）
+            if pub_dt.date() == target_date:
+                data_list.append({
+                    'id': row.get('id'),
+                    'link': row.get('link'),
+                    'pub_date': pub_date_str,
+                    'author': row.get('author'),
+                    'title_cn': row.get('title_cn'),
+                    'description_cn': row.get('description_cn'),
+                    'summary': row.get('summary')
+                })
+                
+                # 如果设置了limit，达到数量后停止
+                if limit and len(data_list) >= limit:
+                    break
         
         return data_list
     except Exception as e:
         logger.error(f"查询YouTube数据失败: {str(e)}")
+        import traceback
+        logger.error(traceback.format_exc())
         return []
     finally:
         db.close()
@@ -170,7 +258,7 @@ def query_youtube_data_by_date(date_str: str, limit: Optional[int] = None) -> Li
 
 def query_arxiv_data_by_date(date_str: str, limit: Optional[int] = None) -> List[Dict[str, Any]]:
     """
-    查询arXiv数据库指定日期的数据
+    查询arXiv数据库指定日期的数据（严格按日期匹配）
     
     Args:
         date_str: 日期字符串，格式为YYYY-MM-DD
@@ -185,8 +273,7 @@ def query_arxiv_data_by_date(date_str: str, limit: Optional[int] = None) -> List
         return []
     
     try:
-        # 查询base表和content表，通过JOIN获取完整数据
-        # 注意：pub_date是VARCHAR类型，使用LIKE匹配日期部分
+        # 查询所有数据，然后在Python中按日期严格过滤
         sql = """
         SELECT 
             b.id,
@@ -199,37 +286,51 @@ def query_arxiv_data_by_date(date_str: str, limit: Optional[int] = None) -> List
             c.description_cn
         FROM arxiv.base b
         LEFT JOIN arxiv.content c ON b.id = c.id
-        WHERE b.pub_date LIKE %s
         ORDER BY b.pub_date DESC
         """
         
-        if limit:
-            sql += f" LIMIT {limit}"
-        
-        # 使用LIKE匹配日期（pub_date是VARCHAR类型）
-        date_pattern = f"{date_str}%"
-        results = db.execute_query(sql, (date_pattern,))
+        results = db.execute_query(sql)
         
         if not results:
             return []
         
-        # 转换为字典列表
+        # 解析目标日期
+        target_date = datetime.strptime(date_str, '%Y-%m-%d').date()
+        
+        # 转换为字典列表，并严格按日期过滤
         data_list = []
         for row in results:
-            data_list.append({
-                'id': row.get('id'),
-                'link': row.get('link'),
-                'pubdate': row.get('pub_date'),  # 注意：JSON中使用pubdate
-                'author': row.get('author'),
-                'link_pdf': row.get('link_pdf'),
-                'category': row.get('category'),
-                'title_cn': row.get('title_cn'),
-                'description_cn': row.get('description_cn')
-            })
+            pub_date_str = row.get('pub_date')
+            if not pub_date_str:
+                continue
+            
+            # 解析arXiv日期格式：2026-01-27T17:35:05Z
+            pub_dt = parse_arxiv_date(pub_date_str)
+            if pub_dt is None:
+                continue
+            
+            # 严格匹配日期（忽略时间部分）
+            if pub_dt.date() == target_date:
+                data_list.append({
+                    'id': row.get('id'),
+                    'link': row.get('link'),
+                    'pubdate': pub_date_str,  # 注意：JSON中使用pubdate
+                    'author': row.get('author'),
+                    'link_pdf': row.get('link_pdf'),
+                    'category': row.get('category'),
+                    'title_cn': row.get('title_cn'),
+                    'description_cn': row.get('description_cn')
+                })
+                
+                # 如果设置了limit，达到数量后停止
+                if limit and len(data_list) >= limit:
+                    break
         
         return data_list
     except Exception as e:
         logger.error(f"查询arXiv数据失败: {str(e)}")
+        import traceback
+        logger.error(traceback.format_exc())
         return []
     finally:
         db.close()
@@ -237,7 +338,7 @@ def query_arxiv_data_by_date(date_str: str, limit: Optional[int] = None) -> List
 
 def get_latest_twitter_data(limit: int = 5) -> List[Dict[str, Any]]:
     """
-    获取Twitter数据库最新的数据
+    获取Twitter数据库距离当天最近的数据（按日期距离排序）
     
     Args:
         limit: 返回条数，默认为5
@@ -265,32 +366,55 @@ def get_latest_twitter_data(limit: int = 5) -> List[Dict[str, Any]]:
         FROM base b
         LEFT JOIN content c ON b.id = c.id
         LEFT JOIN score s ON b.id = s.id
-        ORDER BY b.pub_date DESC
-        LIMIT %s
         """
         
-        results = db.execute_query(sql, (limit,))
+        results = db.execute_query(sql)
         
         if not results:
             return []
         
-        data_list = []
+        today = datetime.now().date()
+        
+        # 解析日期并计算日期差
+        data_with_date_diff = []
         for row in results:
-            data_list.append({
-                'id': row.get('id'),
-                'link': row.get('link'),
-                'pubdate': row.get('pub_date'),  # 注意：JSON中使用pubdate
-                'author': row.get('author'),
-                'category': row.get('category'),
-                'score': float(row['score']) if row.get('score') is not None else None,
-                'concern': row.get('concern'),
-                'title_cn': row.get('title_cn'),
-                'summary_cn': row.get('summary_cn')
+            pub_date_str = row.get('pub_date')
+            if not pub_date_str:
+                continue
+            
+            pub_dt = parse_twitter_youtube_date(pub_date_str)
+            if pub_dt is None:
+                continue
+            
+            # 计算日期差（绝对值）
+            date_diff = abs((pub_dt.date() - today).days)
+            
+            data_with_date_diff.append({
+                'date_diff': date_diff,
+                'pub_dt': pub_dt,
+                'data': {
+                    'id': row.get('id'),
+                    'link': row.get('link'),
+                    'pubdate': pub_date_str,  # 注意：JSON中使用pubdate
+                    'author': row.get('author'),
+                    'category': row.get('category'),
+                    'score': float(row['score']) if row.get('score') is not None else None,
+                    'concern': row.get('concern'),
+                    'title_cn': row.get('title_cn'),
+                    'summary_cn': row.get('summary_cn')
+                }
             })
         
-        return data_list
+        # 按日期差排序（距离今天最近的在前）
+        data_with_date_diff.sort(key=lambda x: (x['date_diff'], x['pub_dt']))
+        
+        # 返回前limit条
+        return [item['data'] for item in data_with_date_diff[:limit]]
+        
     except Exception as e:
         logger.error(f"查询Twitter最新数据失败: {str(e)}")
+        import traceback
+        logger.error(traceback.format_exc())
         return []
     finally:
         db.close()
@@ -298,7 +422,7 @@ def get_latest_twitter_data(limit: int = 5) -> List[Dict[str, Any]]:
 
 def get_latest_youtube_data(limit: int = 5) -> List[Dict[str, Any]]:
     """
-    获取YouTube数据库最新的数据
+    获取YouTube数据库距离当天最近的数据（按日期距离排序）
     
     Args:
         limit: 返回条数，默认为5
@@ -323,30 +447,53 @@ def get_latest_youtube_data(limit: int = 5) -> List[Dict[str, Any]]:
             c.summary
         FROM base b
         LEFT JOIN content c ON b.id = c.id
-        ORDER BY b.pub_date DESC
-        LIMIT %s
         """
         
-        results = db.execute_query(sql, (limit,))
+        results = db.execute_query(sql)
         
         if not results:
             return []
         
-        data_list = []
+        today = datetime.now().date()
+        
+        # 解析日期并计算日期差
+        data_with_date_diff = []
         for row in results:
-            data_list.append({
-                'id': row.get('id'),
-                'link': row.get('link'),
-                'pub_date': row.get('pub_date'),
-                'author': row.get('author'),
-                'title_cn': row.get('title_cn'),
-                'description_cn': row.get('description_cn'),
-                'summary': row.get('summary')
+            pub_date_str = row.get('pub_date')
+            if not pub_date_str:
+                continue
+            
+            pub_dt = parse_twitter_youtube_date(pub_date_str)
+            if pub_dt is None:
+                continue
+            
+            # 计算日期差（绝对值）
+            date_diff = abs((pub_dt.date() - today).days)
+            
+            data_with_date_diff.append({
+                'date_diff': date_diff,
+                'pub_dt': pub_dt,
+                'data': {
+                    'id': row.get('id'),
+                    'link': row.get('link'),
+                    'pub_date': pub_date_str,
+                    'author': row.get('author'),
+                    'title_cn': row.get('title_cn'),
+                    'description_cn': row.get('description_cn'),
+                    'summary': row.get('summary')
+                }
             })
         
-        return data_list
+        # 按日期差排序（距离今天最近的在前）
+        data_with_date_diff.sort(key=lambda x: (x['date_diff'], x['pub_dt']))
+        
+        # 返回前limit条
+        return [item['data'] for item in data_with_date_diff[:limit]]
+        
     except Exception as e:
         logger.error(f"查询YouTube最新数据失败: {str(e)}")
+        import traceback
+        logger.error(traceback.format_exc())
         return []
     finally:
         db.close()
@@ -354,7 +501,7 @@ def get_latest_youtube_data(limit: int = 5) -> List[Dict[str, Any]]:
 
 def get_latest_arxiv_data(limit: int = 5) -> List[Dict[str, Any]]:
     """
-    获取arXiv数据库最新的数据
+    获取arXiv数据库距离当天最近的数据（按日期距离排序）
     
     Args:
         limit: 返回条数，默认为5
@@ -380,31 +527,54 @@ def get_latest_arxiv_data(limit: int = 5) -> List[Dict[str, Any]]:
             c.description_cn
         FROM arxiv.base b
         LEFT JOIN arxiv.content c ON b.id = c.id
-        ORDER BY b.pub_date DESC
-        LIMIT %s
         """
         
-        results = db.execute_query(sql, (limit,))
+        results = db.execute_query(sql)
         
         if not results:
             return []
         
-        data_list = []
+        today = datetime.now().date()
+        
+        # 解析日期并计算日期差
+        data_with_date_diff = []
         for row in results:
-            data_list.append({
-                'id': row.get('id'),
-                'link': row.get('link'),
-                'pubdate': row.get('pub_date'),  # 注意：JSON中使用pubdate
-                'author': row.get('author'),
-                'link_pdf': row.get('link_pdf'),
-                'category': row.get('category'),
-                'title_cn': row.get('title_cn'),
-                'description_cn': row.get('description_cn')
+            pub_date_str = row.get('pub_date')
+            if not pub_date_str:
+                continue
+            
+            pub_dt = parse_arxiv_date(pub_date_str)
+            if pub_dt is None:
+                continue
+            
+            # 计算日期差（绝对值）
+            date_diff = abs((pub_dt.date() - today).days)
+            
+            data_with_date_diff.append({
+                'date_diff': date_diff,
+                'pub_dt': pub_dt,
+                'data': {
+                    'id': row.get('id'),
+                    'link': row.get('link'),
+                    'pubdate': pub_date_str,  # 注意：JSON中使用pubdate
+                    'author': row.get('author'),
+                    'link_pdf': row.get('link_pdf'),
+                    'category': row.get('category'),
+                    'title_cn': row.get('title_cn'),
+                    'description_cn': row.get('description_cn')
+                }
             })
         
-        return data_list
+        # 按日期差排序（距离今天最近的在前）
+        data_with_date_diff.sort(key=lambda x: (x['date_diff'], x['pub_dt']))
+        
+        # 返回前limit条
+        return [item['data'] for item in data_with_date_diff[:limit]]
+        
     except Exception as e:
         logger.error(f"查询arXiv最新数据失败: {str(e)}")
+        import traceback
+        logger.error(traceback.format_exc())
         return []
     finally:
         db.close()
