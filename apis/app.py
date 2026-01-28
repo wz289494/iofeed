@@ -37,23 +37,26 @@ class SignatureMiddleware(BaseHTTPMiddleware):
     """
     
     async def dispatch(self, request: Request, call_next):
-        # 排除API文档等路径
+        # 排除API文档等路径和OPTIONS预检请求
         excluded_paths = ["/docs", "/redoc", "/openapi.json"]
-        if request.url.path not in excluded_paths:
-            # 校验签名
-            valid, error_msg = validate_request_signature(request, api_signature_secret)
-            
-            if not valid:
-                client_ip = get_client_ip(request)
-                logger.warning(f"IP {client_ip} 请求签名校验失败: {error_msg}")
-                return JSONResponse(
-                    status_code=status.HTTP_403_FORBIDDEN,
-                    content={
-                        "code": 403,
-                        "msg": f"请求签名校验失败: {error_msg}",
-                        "data": None
-                    }
-                )
+        # OPTIONS请求是CORS预检请求，不需要签名验证
+        if request.method == "OPTIONS" or request.url.path in excluded_paths:
+            return await call_next(request)
+        
+        # 校验签名
+        valid, error_msg = validate_request_signature(request, api_signature_secret)
+        
+        if not valid:
+            client_ip = get_client_ip(request)
+            logger.warning(f"IP {client_ip} 请求签名校验失败: {error_msg}")
+            return JSONResponse(
+                status_code=status.HTTP_403_FORBIDDEN,
+                content={
+                    "code": 403,
+                    "msg": f"请求签名校验失败: {error_msg}",
+                    "data": None
+                }
+            )
         
         # 继续处理请求
         return await call_next(request)
@@ -137,8 +140,8 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=cors_origins,
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "OPTIONS"],  # 明确允许GET和OPTIONS方法
+    allow_headers=["Content-Type", "X-Timestamp", "X-Signature"],  # 明确允许自定义请求头
 )
 
 
