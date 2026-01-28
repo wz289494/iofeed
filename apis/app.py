@@ -118,13 +118,7 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
 # 创建FastAPI应用
 app = FastAPI(title="IOFeed API", description="数据查询API接口")
 
-# 添加签名校验中间件（最先执行）
-app.add_middleware(SignatureMiddleware)
-
-# 添加限流中间件（在CORS之前添加，以便限流响应也能包含CORS头）
-app.add_middleware(RateLimitMiddleware)
-
-# 配置CORS，允许前端跨域访问
+# 配置CORS，允许前端跨域访问（必须在其他中间件之前添加）
 # 开发环境：localhost
 # 生产环境：通过环境变量 PRODUCTION_FRONTEND_URL 配置
 cors_origins = [
@@ -135,6 +129,9 @@ cors_origins = [
 # 如果配置了生产环境前端地址，则添加到允许列表中
 if production_frontend_url:
     cors_origins.append(production_frontend_url)
+    logger.info(f"CORS允许的前端地址: {cors_origins}")
+else:
+    logger.warning("PRODUCTION_FRONTEND_URL 未配置，生产环境可能无法访问")
 
 app.add_middleware(
     CORSMiddleware,
@@ -143,6 +140,12 @@ app.add_middleware(
     allow_methods=["GET", "OPTIONS"],  # 明确允许GET和OPTIONS方法
     allow_headers=["Content-Type", "X-Timestamp", "X-Signature"],  # 明确允许自定义请求头
 )
+
+# 添加签名校验中间件（在CORS之后）
+app.add_middleware(SignatureMiddleware)
+
+# 添加限流中间件
+app.add_middleware(RateLimitMiddleware)
 
 
 @app.get("/home")
