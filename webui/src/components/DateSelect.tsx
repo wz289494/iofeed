@@ -39,7 +39,7 @@ export function DateSelect({ value, onChange }: DateSelectProps) {
           <SelectValue placeholder="选择日期" />
         </SelectTrigger>
         <SelectContent>
-          <SelectItem value="all">近一周（默认）</SelectItem>
+          <SelectItem value="all">最新（默认）</SelectItem>
           {dateOptions.map(option => (
             <SelectItem key={option.value} value={option.value}>
               {option.label}

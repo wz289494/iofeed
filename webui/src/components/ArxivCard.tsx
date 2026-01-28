@@ -13,12 +13,31 @@ interface ArxivCardProps {
 export function ArxivCard({ item, onClick }: ArxivCardProps) {
   const formatDate = (dateStr: string) => {
     try {
+      // 保持GMT时间格式，不转换时区
+      // 格式：2026-01-27T17:35:05Z -> 27 Jan 2026 17:35:05 (GMT)
+      if (dateStr.includes('T') && dateStr.includes('Z')) {
+        // ISO 8601格式：2026-01-27T17:35:05Z
+        const match = dateStr.match(/(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})Z/);
+        if (match) {
+          const [, year, month, day, hours, minutes, seconds] = match;
+          const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+          const monthName = monthNames[parseInt(month) - 1];
+          return `${parseInt(day)} ${monthName} ${year} ${hours}:${minutes}:${seconds} (GMT)`;
+        }
+      }
+      // 如果格式不匹配，尝试解析并格式化
       const date = new Date(dateStr);
-      return date.toLocaleDateString('zh-CN', {
-        year: 'numeric',
-        month: 'short',
-        day: 'numeric'
-      });
+      if (!isNaN(date.getTime())) {
+        // 使用UTC时间，保持GMT
+        const year = date.getUTCFullYear();
+        const month = date.toLocaleString('en-US', { month: 'short', timeZone: 'UTC' });
+        const day = date.getUTCDate();
+        const hours = String(date.getUTCHours()).padStart(2, '0');
+        const minutes = String(date.getUTCMinutes()).padStart(2, '0');
+        const seconds = String(date.getUTCSeconds()).padStart(2, '0');
+        return `${day} ${month} ${year} ${hours}:${minutes}:${seconds} (GMT)`;
+      }
+      return dateStr;
     } catch {
       return dateStr;
     }

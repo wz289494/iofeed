@@ -12,12 +12,29 @@ interface YouTubeCardProps {
 export function YouTubeCard({ item, onClick }: YouTubeCardProps) {
   const formatDate = (dateStr: string) => {
     try {
+      // 保持GMT时间格式，不转换时区
+      // 格式：Tue, 18 Nov 2025 22:29:42 GMT -> 18 Nov 2025 22:29:42 (GMT)
+      if (dateStr.includes('GMT')) {
+        // 提取日期时间部分，去掉星期
+        const match = dateStr.match(/(\d{1,2})\s+(\w+)\s+(\d{4})\s+(\d{2}:\d{2}:\d{2})\s+GMT/);
+        if (match) {
+          const [, day, month, year, time] = match;
+          return `${day} ${month} ${year} ${time} (GMT)`;
+        }
+      }
+      // 如果格式不匹配，尝试解析并格式化
       const date = new Date(dateStr);
-      return date.toLocaleDateString('zh-CN', {
-        year: 'numeric',
-        month: 'short',
-        day: 'numeric'
-      });
+      if (!isNaN(date.getTime())) {
+        // 使用UTC时间，保持GMT
+        const year = date.getUTCFullYear();
+        const month = date.toLocaleString('en-US', { month: 'short', timeZone: 'UTC' });
+        const day = date.getUTCDate();
+        const hours = String(date.getUTCHours()).padStart(2, '0');
+        const minutes = String(date.getUTCMinutes()).padStart(2, '0');
+        const seconds = String(date.getUTCSeconds()).padStart(2, '0');
+        return `${day} ${month} ${year} ${hours}:${minutes}:${seconds} (GMT)`;
+      }
+      return dateStr;
     } catch {
       return dateStr;
     }

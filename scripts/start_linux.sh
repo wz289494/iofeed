@@ -1,5 +1,6 @@
 #!/bin/bash
 # Linux 开启前后端服务（后端 8002，前端 5173）
+# 生产环境：前端先构建，再启动预览服务器
 # 优化：确保退出SSH后服务不中断
 
 # 脚本防重复执行（可选，避免多次启动端口冲突）
@@ -7,6 +8,15 @@ check_port() {
     local port=$1
     if lsof -i:$port -t >/dev/null; then
         echo "端口 $port 已被占用，服务可能已启动"
+        return 1
+    fi
+    return 0
+}
+
+# 检查前端是否已构建
+check_build() {
+    if [ ! -d "$ROOT/webui/dist" ]; then
+        echo "前端未构建，需要先运行构建"
         return 1
     fi
     return 0
@@ -36,11 +46,28 @@ if check_port 8002; then
     echo "后端已启动 (端口 8002)，日志: $BACKEND_LOG"
 fi
 
-# 后台启动前端（彻底脱离终端，按日期写 log）
+# 前端构建和启动（生产环境）
 if check_port 5173; then
-    nohup sh -c "cd webui && npm run dev" >> "$FRONTEND_LOG" 2>&1 &
+    # 检查是否需要构建（dist目录不存在时构建）
+    if [ ! -d "$ROOT/webui/dist" ]; then
+        echo "开始构建前端生产版本..."
+        cd webui || exit 1
+        if npm run build >> "$FRONTEND_LOG" 2>&1; then
+            echo "前端构建完成"
+            cd "$ROOT" || exit 1
+        else
+            echo "前端构建失败，请检查日志: $FRONTEND_LOG"
+            cd "$ROOT" || exit 1
+            exit 1
+        fi
+    else
+        echo "前端已构建，跳过构建步骤"
+    fi
+    
+    # 启动预览服务器（提供构建后的静态文件，指定端口5173）
+    nohup sh -c "cd webui && npm run preview -- --host --port 5173" >> "$FRONTEND_LOG" 2>&1 &
     disown $!  # 让进程脱离当前会话
-    echo "前端已启动 (端口 5173)，日志: $FRONTEND_LOG"
+    echo "前端已启动 (端口 5173，生产模式)，日志: $FRONTEND_LOG"
 fi
 
 echo "前后端服务已开启（退出SSH不中断）"
