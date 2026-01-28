@@ -289,6 +289,7 @@ def add_subtitle(df: pd.DataFrame) -> pd.DataFrame:
         link = row.get('link')
         if pd.isna(link) or not str(link).strip():
             logger.warning(f"第 {idx} 行 link 为空，跳过")
+            time.sleep(3)  # 每次获取之间空 3 秒
             continue
 
         link = str(link).strip()
@@ -298,13 +299,13 @@ def add_subtitle(df: pd.DataFrame) -> pd.DataFrame:
             resp = requests.get(api_url, timeout=30)
             if resp.status_code != 200:
                 logger.warning(f"第 {idx} 行字幕接口请求失败，状态码: {resp.status_code}")
-                time.sleep(3)
+                time.sleep(3)  # 每次获取之间空 3 秒
                 continue
 
             data = resp.json()
             if data.get('status') != 'success':
                 logger.warning(f"第 {idx} 行字幕接口返回 status 非 success，跳过")
-                time.sleep(3)
+                time.sleep(3)  # 每次获取之间空 3 秒
                 continue
 
             subtitles = data.get('subtitles') or {}
@@ -321,7 +322,7 @@ def add_subtitle(df: pd.DataFrame) -> pd.DataFrame:
         except Exception as e:
             logger.error(f"第 {idx} 行获取字幕时发生错误: {str(e)}")
 
-        time.sleep(3)
+        time.sleep(3)  # 每次获取之间空 3 秒
 
     success_count = (result_df['subtitle'] != '').sum()
     logger.info(f"字幕获取完成，成功 {success_count}/{len(result_df)} 条")

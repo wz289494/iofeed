@@ -21,4 +21,4 @@ rsshub_ip_youtube: str = os.getenv('RSSHUB_IP_YOUTUBE', '')
 concern ='翻译|notebooklm|文本创作benchmark|角色扮演|角色扮演benchmark'
 
 # 调度器配置，单位：分钟，默认60分钟
-scheduler_interval_minutes = 60
+scheduler_interval_minutes = 180
