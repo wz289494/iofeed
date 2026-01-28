@@ -24,13 +24,18 @@ logger = get_logger('api_app')
 # 创建FastAPI应用
 app = FastAPI(title="IOFeed API", description="数据查询API接口")
 
-# 配置CORS，允许前端跨域访问
+# 配置CORS，允许前端跨域访问（开发机 localhost + 生产机 8.135.28.82:5173）
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://localhost:3000", "http://127.0.0.1:5173"],  # 前端开发服务器地址
+    allow_origins=[
+        "http://localhost:5173",
+        "http://localhost:3000",
+        "http://127.0.0.1:5173",
+        "http://8.135.28.82:5173",
+    ],
     allow_credentials=True,
-    allow_methods=["*"],  # 允许所有HTTP方法
-    allow_headers=["*"],  # 允许所有请求头
+    allow_methods=["*"],
+    allow_headers=["*"],
 )
 
 

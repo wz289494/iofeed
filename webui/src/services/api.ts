@@ -1,9 +1,12 @@
 /**
  * API服务模块
  * 提供与后端API的交互功能
+ * 开发机：localhost:8002；生产机（如 8.135.28.82:5173）：同 host + 8002
  */
-
-const API_BASE_URL = 'http://localhost:8002';
+const API_BASE_URL =
+  import.meta.env.DEV
+    ? 'http://localhost:8002'
+    : `${typeof window !== 'undefined' ? window.location.protocol : 'http:'}//${typeof window !== 'undefined' ? window.location.hostname : 'localhost'}:8002`;
 
 export interface ApiResponse<T> {
   code: number;
