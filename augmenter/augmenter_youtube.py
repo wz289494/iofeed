@@ -13,6 +13,7 @@ from config.prompt.youtube_noise import YOUTUBE_NOISE_PROMPT
 from config.prompt.youtube_outline import YOUTUBE_OUTLINE_PROMPT
 from config.prompt.youtube_summary import YOUTUBE_SUMMARY_PROMPT
 from config.prompt.youtube_translate import YOUTUBE_TRANSLATE_PROMPT
+from config.settings import youtube_subtitle_service_url
 from utils.llm import call_qwen
 from utils.logger import get_logger
 from utils.noise_manager import load_youtube_noise_ids, update_youtube_noise_ids
@@ -283,7 +284,12 @@ def add_subtitle(df: pd.DataFrame) -> pd.DataFrame:
     result_df = df.copy()
     result_df['subtitle'] = ''
 
-    base_url = "http://101.126.152.122:9000/youtubesubtitle"
+    # 如果未配置字幕服务URL，则跳过字幕获取
+    if not youtube_subtitle_service_url:
+        logger.warning("YouTube字幕服务URL未配置，跳过字幕获取")
+        return result_df
+
+    base_url = youtube_subtitle_service_url
 
     for idx, row in result_df.iterrows():
         link = row.get('link')

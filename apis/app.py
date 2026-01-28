@@ -4,9 +4,10 @@ FastAPI应用入口
 """
 import sys
 import platform
-from fastapi import FastAPI, Query
+from fastapi import FastAPI, Query, Request, status
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.middleware.base import BaseHTTPMiddleware
 from typing import Optional
 
 from apis.api_ops import (
@@ -16,23 +17,125 @@ from apis.api_ops import (
     query_arxiv_data_by_date,
     format_date_for_query
 )
+from config.settings import production_frontend_url, api_signature_secret
 from utils.logger import get_logger
+from utils.rate_limit import check_rate_limit, get_client_ip
+from utils.signature import validate_request_signature
 
 # 初始化日志记录器
 logger = get_logger('api_app')
 
+# 限流配置：每分钟10次
+RATE_LIMIT_MAX_REQUESTS = 10
+RATE_LIMIT_WINDOW_SECONDS = 60
+
+
+class SignatureMiddleware(BaseHTTPMiddleware):
+    """
+    请求签名校验中间件
+    校验请求签名，防止爬虫直接模拟请求
+    """
+    
+    async def dispatch(self, request: Request, call_next):
+        # 排除API文档等路径
+        excluded_paths = ["/docs", "/redoc", "/openapi.json"]
+        if request.url.path not in excluded_paths:
+            # 校验签名
+            valid, error_msg = validate_request_signature(request, api_signature_secret)
+            
+            if not valid:
+                client_ip = get_client_ip(request)
+                logger.warning(f"IP {client_ip} 请求签名校验失败: {error_msg}")
+                return JSONResponse(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    content={
+                        "code": 403,
+                        "msg": f"请求签名校验失败: {error_msg}",
+                        "data": None
+                    }
+                )
+        
+        # 继续处理请求
+        return await call_next(request)
+
+
+class RateLimitMiddleware(BaseHTTPMiddleware):
+    """
+    请求频率限制中间件
+    每分钟每个IP最多允许10次请求
+    """
+    
+    async def dispatch(self, request: Request, call_next):
+        # 获取客户端IP
+        client_ip = get_client_ip(request)
+        
+        # 检查限流（排除API文档等路径）
+        excluded_paths = ["/docs", "/redoc", "/openapi.json"]
+        if request.url.path not in excluded_paths:
+            # 检查并增加计数
+            allowed, remaining = check_rate_limit(
+                identifier=client_ip,
+                max_requests=RATE_LIMIT_MAX_REQUESTS,
+                window_seconds=RATE_LIMIT_WINDOW_SECONDS,
+                increment=True
+            )
+            
+            if not allowed:
+                # 超过限流，返回429状态码
+                logger.warning(f"IP {client_ip} 请求频率超限，已拒绝请求")
+                return JSONResponse(
+                    status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                    content={
+                        "code": 429,
+                        "msg": f"请求频率超限，每分钟最多允许 {RATE_LIMIT_MAX_REQUESTS} 次请求",
+                        "data": None
+                    },
+                    headers={
+                        "X-RateLimit-Limit": str(RATE_LIMIT_MAX_REQUESTS),
+                        "X-RateLimit-Window": str(RATE_LIMIT_WINDOW_SECONDS),
+                        "X-RateLimit-Remaining": "0",
+                    }
+                )
+            
+            # 继续处理请求
+            response = await call_next(request)
+            
+            # 添加限流响应头
+            if remaining is not None:
+                response.headers["X-RateLimit-Remaining"] = str(remaining)
+                response.headers["X-RateLimit-Limit"] = str(RATE_LIMIT_MAX_REQUESTS)
+                response.headers["X-RateLimit-Window"] = str(RATE_LIMIT_WINDOW_SECONDS)
+            
+            return response
+        else:
+            # API文档路径不限制
+            return await call_next(request)
+
+
 # 创建FastAPI应用
 app = FastAPI(title="IOFeed API", description="数据查询API接口")
 
-# 配置CORS，允许前端跨域访问（开发机 localhost + 生产机 8.135.28.82:5173）
+# 添加签名校验中间件（最先执行）
+app.add_middleware(SignatureMiddleware)
+
+# 添加限流中间件（在CORS之前添加，以便限流响应也能包含CORS头）
+app.add_middleware(RateLimitMiddleware)
+
+# 配置CORS，允许前端跨域访问
+# 开发环境：localhost
+# 生产环境：通过环境变量 PRODUCTION_FRONTEND_URL 配置
+cors_origins = [
+    "http://localhost:5173",
+    "http://localhost:3000",
+    "http://127.0.0.1:5173",
+]
+# 如果配置了生产环境前端地址，则添加到允许列表中
+if production_frontend_url:
+    cors_origins.append(production_frontend_url)
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:5173",
-        "http://localhost:3000",
-        "http://127.0.0.1:5173",
-        "http://8.135.28.82:5173",
-    ],
+    allow_origins=cors_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

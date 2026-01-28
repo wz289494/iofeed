@@ -2,9 +2,11 @@
  * API服务模块
  * 提供与后端API的交互功能
  * 始终使用「当前页面所在 host + 8002」作为后端地址，与前端同源规避跨域：
- * - 访问 http://8.135.28.82:5173 时请求 http://8.135.28.82:8002
  * - 访问 http://localhost:5173 时请求 http://localhost:8002
+ * - 访问生产环境时自动使用对应的生产环境后端地址
  */
+import { generateSignatureHeaders } from '../utils/signature';
+
 const API_BASE_URL =
   typeof window !== 'undefined'
     ? `${window.location.protocol}//${window.location.hostname}:8002`
@@ -60,7 +62,15 @@ export interface ArxivItem {
  */
 export async function getHomeData(): Promise<NewsData> {
   try {
-    const response = await fetch(`${API_BASE_URL}/home`);
+    // 生成签名头
+    const signatureHeaders = generateSignatureHeaders();
+    
+    const response = await fetch(`${API_BASE_URL}/home`, {
+      headers: {
+        ...signatureHeaders,
+        'Content-Type': 'application/json',
+      },
+    });
     if (!response.ok) {
       console.error(`HTTP错误: ${response.status} ${response.statusText}`);
       return {
@@ -116,7 +126,15 @@ export async function getHomeData(): Promise<NewsData> {
  */
 export async function getDataByDate(date: string): Promise<NewsData> {
   try {
-    const response = await fetch(`${API_BASE_URL}/getdata?date=${date}`);
+    // 生成签名头
+    const signatureHeaders = generateSignatureHeaders();
+    
+    const response = await fetch(`${API_BASE_URL}/getdata?date=${date}`, {
+      headers: {
+        ...signatureHeaders,
+        'Content-Type': 'application/json',
+      },
+    });
     if (!response.ok) {
       throw new Error(`HTTP error! status: ${response.status}`);
     }

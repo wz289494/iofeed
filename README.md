@@ -91,9 +91,21 @@ DB_PASSWORD_LINUX=你的MySQL密码
 # 通义千问 API Key
 QWEN_API_KEY=你的QWEN_API_KEY
 
-# RSSHub 服务地址（可选）
+# RSSHub 服务地址
 RSSHUB_IP_TWITTER=http://your-rsshub-server:1200
 RSSHUB_IP_YOUTUBE=http://your-rsshub-server:1200
+
+# RSSHub API 密钥（可选，如果 RSSHub 需要认证）
+RSSHUB_API_KEY=your_rsshub_api_key_here
+
+# YouTube字幕服务地址（可选）
+YOUTUBE_SUBTITLE_SERVICE_URL=http://your-subtitle-service:9000/youtubesubtitle
+
+# 生产环境前端地址（可选，用于 CORS 配置）
+PRODUCTION_FRONTEND_URL=http://your-production-domain:5173
+
+# API签名密钥（用于请求签名校验，默认：IOFeed）
+API_SIGNATURE_SECRET=IOFeed
 ```
 
 #### 2. 数据库初始化
@@ -235,6 +247,69 @@ IOFeed/
   }
 }
 ```
+
+### 请求频率限制
+
+API 接口实施了请求频率限制，**每个IP地址每分钟最多允许10次请求**。
+
+**限流响应头**：
+- `X-RateLimit-Limit`: 时间窗口内允许的最大请求数（10）
+- `X-RateLimit-Window`: 时间窗口大小（秒，60）
+- `X-RateLimit-Remaining`: 当前窗口剩余请求次数
+
+**超过限流时的响应**：
+- 状态码：`429 Too Many Requests`
+- 响应体：
+```json
+{
+  "code": 429,
+  "msg": "请求频率超限，每分钟最多允许 10 次请求",
+  "data": null
+}
+```
+
+**注意**：
+- API 文档路径（`/docs`, `/redoc`, `/openapi.json`）不受限流限制
+- 限流基于客户端 IP 地址识别
+- 使用 Redis 存储限流计数，支持多实例部署
+- 如果 Redis 不可用，系统会降级处理（允许所有请求），并记录警告日志
+
+### 请求签名校验
+
+API 接口实施了请求签名校验，防止爬虫直接模拟请求。
+
+**签名算法**：
+- 签名 = MD5(时间戳 + 密钥)
+- 时间戳：Unix时间戳（秒）
+- 密钥：从环境变量 `API_SIGNATURE_SECRET` 读取（默认：IOFeed）
+
+**请求头要求**：
+- `X-Timestamp`: Unix时间戳（秒）
+- `X-Signature`: MD5签名（32位十六进制字符串）
+
+**校验规则**：
+1. 检查请求头是否包含 `X-Timestamp` 和 `X-Signature`
+2. 验证时间戳是否在5分钟内（防止重放攻击）
+3. 验证签名是否正确（使用相同算法重新计算并比较）
+
+**签名失败时的响应**：
+- 状态码：`403 Forbidden`
+- 响应体：
+```json
+{
+  "code": 403,
+  "msg": "请求签名校验失败: [具体错误信息]",
+  "data": null
+}
+```
+
+**前端实现**：
+前端每次请求会自动生成签名并添加到请求头，无需手动处理。签名生成逻辑在 `webui/src/utils/signature.ts` 中。
+
+**注意**：
+- API 文档路径（`/docs`, `/redoc`, `/openapi.json`）不进行签名校验
+- 签名过期时间为5分钟，过期后需要重新生成
+- 生产环境请修改 `API_SIGNATURE_SECRET` 为更安全的密钥
 
 ---
 
