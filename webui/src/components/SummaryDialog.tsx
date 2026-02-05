@@ -1,0 +1,58 @@
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { ScrollArea } from '@/components/ui/scroll-area';
+import ReactMarkdown from 'react-markdown';
+import { Loader2 } from 'lucide-react';
+
+interface SummaryDialogProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  type: 'twitter' | 'youtube' | 'arxiv' | 'reddit';
+  summary: string | null;
+  isLoading: boolean;
+  date: string;
+}
+
+const typeLabels = {
+  twitter: 'Breaking News 日度总结',
+  youtube: 'Cutting-edge Interviews 黄金观点',
+  arxiv: 'Paper Report 分类总结',
+  reddit: 'Hot Discussion 日度总结'
+};
+
+export function SummaryDialog({ 
+  open, 
+  onOpenChange, 
+  type, 
+  summary, 
+  isLoading,
+  date 
+}: SummaryDialogProps) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-5xl max-h-[90vh]">
+        <DialogHeader>
+          <DialogTitle className="text-xl font-bold pr-8">
+            {typeLabels[type]}
+          </DialogTitle>
+          <p className="text-sm text-muted-foreground">日期: {date}</p>
+        </DialogHeader>
+        <ScrollArea className="max-h-[calc(90vh-150px)] pr-4">
+          {isLoading ? (
+            <div className="flex items-center justify-center py-16">
+              <Loader2 className="w-8 h-8 animate-spin text-muted-foreground" />
+              <span className="ml-2 text-muted-foreground">加载中...</span>
+            </div>
+          ) : summary ? (
+            <div className="prose prose-sm max-w-none dark:prose-invert">
+              <ReactMarkdown>{summary}</ReactMarkdown>
+            </div>
+          ) : (
+            <div className="text-center py-16">
+              <p className="text-muted-foreground">暂无总结数据</p>
+            </div>
+          )}
+        </ScrollArea>
+      </DialogContent>
+    </Dialog>
+  );
+}

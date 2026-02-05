@@ -9,6 +9,9 @@ export const newsData: NewsData = {
       author: "Claude",
       category: "应用产品",
       score: 6.5,
+      source_reliability: null,
+      information_completeness: null,
+      information_quality: null,
       concern: "无",
       title_cn: "Anthropic 扩展 Claude Code 网页版研究预览，支持团队与企业计划用户通过浏览器及 iOS 应用执行编码任务",
       summary_cn: "Anthropic 宣布扩展 Claude Code 的研究预览范围，面向订阅团队（Team）和企业（Enterprise）计划的用户，开放在网页端及 Claude iOS 应用中直接运行编码任务的功能；该功能允许用户无需打开终端即可委托编码任务给 Claude，当前处于研究预览阶段。"
@@ -20,6 +23,9 @@ export const newsData: NewsData = {
       author: "Claude",
       category: "应用产品",
       score: 6.2,
+      source_reliability: null,
+      information_completeness: null,
+      information_quality: null,
       concern: "无",
       title_cn: "Claude Desktop 正式发布，新增 macOS 端截图捕获、窗口点击共享上下文及 Caps Lock 语音交互功能",
       summary_cn: "Anthropic 宣布 Claude Desktop 已全面开放使用。针对 macOS 平台，新版本支持三项功能：截取屏幕图像、通过点击窗口自动共享当前应用上下文、按 Caps Lock 键启动语音输入与 Claude 对话。相关功能更新随正式发布同步生效。"
@@ -31,6 +37,9 @@ export const newsData: NewsData = {
       author: "Anthropic",
       category: "应用产品",
       score: 6.8,
+      source_reliability: null,
+      information_completeness: null,
+      information_quality: null,
       concern: "无",
       title_cn: "Anthropic 与 Teach For All 合作向63国教育工作者提供 Claude 培训，支持课程规划、作业定制及工具开发",
       summary_cn: "Anthropic 宣布与非营利组织 Teach For All 建立合作伙伴关系，面向全球63个国家的教育工作者提供 AI 培训；参与教师服务学生总数超过150万人，可使用 Claude 进行课程规划、作业个性化定制、教育工具开发，并通过实际反馈参与 Claude 模型的迭代优化；相关合作详情见 Anthropic 官方新闻稿链接。"
@@ -42,6 +51,9 @@ export const newsData: NewsData = {
       author: "Mistral AI",
       category: "资本市场",
       score: 5.2,
+      source_reliability: null,
+      information_completeness: null,
+      information_quality: null,
       concern: "无",
       title_cn: "Mistral AI 完成 1.7 亿美元融资，用于加速人工智能技术进展",
       summary_cn: "Mistral AI 宣布完成 1.7 亿美元融资，资金将用于加速人工智能技术进展。该公司感谢合作伙伴、投资者及团队的推动，并表示后续将有更多进展发布，相关详情见其官网新闻链接。"
@@ -53,6 +65,9 @@ export const newsData: NewsData = {
       author: "Mistral AI",
       category: "资本市场",
       score: 5.2,
+      source_reliability: null,
+      information_completeness: null,
+      information_quality: null,
       concern: "无",
       title_cn: "Mistral AI 完成 17 亿欧元 C 轮融资，加速面向战略产业关键技术挑战的 AI 前沿研究",
       summary_cn: "Mistral AI 宣布完成 17 亿欧元 C 轮融资，本轮融资由 ASML 公司领投。资金将用于支持 Mistral AI 的科学研究，持续推进人工智能技术前沿发展，以应对战略产业所面临的关键技术挑战。"
@@ -350,5 +365,6 @@ export const newsData: NewsData = {
       title_cn: "EvolVE：面向基于大语言模型的Verilog生成与优化的进化式搜索",
       description_cn: "Verilog设计流程本质上劳动密集，且需大量领域专业知识。我们提出EvolVE——首个在芯片设计任务上系统分析多种进化策略的框架。"
     }
-  ]
+  ],
+  reddit: []
 };

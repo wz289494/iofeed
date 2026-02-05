@@ -3,13 +3,13 @@ import { ExternalLink, Calendar, User, Download } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import ReactMarkdown from 'react-markdown';
-import type { TwitterItem, YouTubeItem, ArxivItem } from '@/services/api';
+import type { TwitterItem, YouTubeItem, ArxivItem, RedditItem } from '@/services/api';
 
 interface DetailDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  type: 'twitter' | 'youtube' | 'arxiv';
-  item: TwitterItem | YouTubeItem | ArxivItem | null;
+  type: 'twitter' | 'youtube' | 'arxiv' | 'reddit';
+  item: TwitterItem | YouTubeItem | ArxivItem | RedditItem | null;
 }
 
 export function DetailDialog({ open, onOpenChange, type, item }: DetailDialogProps) {
@@ -57,7 +57,7 @@ export function DetailDialog({ open, onOpenChange, type, item }: DetailDialogPro
 
     return (
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="max-w-5xl max-h-[90vh]">
+        <DialogContent className="max-w-6xl max-h-[90vh]">
           <DialogHeader>
             <DialogTitle className="text-xl font-bold pr-8">
               {twitterItem.title_cn || '无标题'}
@@ -112,7 +112,7 @@ export function DetailDialog({ open, onOpenChange, type, item }: DetailDialogPro
 
     return (
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="w-[95vw] max-w-[95vw] max-h-[90vh]">
+        <DialogContent className="w-[98vw] max-w-[98vw] max-h-[90vh]">
           <DialogHeader>
             <DialogTitle className="text-xl font-bold pr-8">
               {youtubeItem.title_cn || '无标题'}
@@ -164,7 +164,7 @@ export function DetailDialog({ open, onOpenChange, type, item }: DetailDialogPro
 
     return (
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="max-w-5xl max-h-[90vh]">
+        <DialogContent className="max-w-6xl max-h-[90vh]">
           <DialogHeader>
             <DialogTitle className="text-xl font-bold pr-8">
               {arxivItem.title_cn || '无标题'}
@@ -199,6 +199,56 @@ export function DetailDialog({ open, onOpenChange, type, item }: DetailDialogPro
                 </a>
                 <a
                   href={arxivItem.link}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 text-sm text-primary hover:underline"
+                >
+                  <ExternalLink className="w-4 h-4" />
+                  查看原文
+                </a>
+              </div>
+            </div>
+          </ScrollArea>
+        </DialogContent>
+      </Dialog>
+    );
+  }
+
+  if (type === 'reddit') {
+    const redditItem = item as RedditItem;
+
+    return (
+      <Dialog open={open} onOpenChange={onOpenChange}>
+        <DialogContent className="w-[95vw] max-w-[95vw] max-h-[90vh]">
+          <DialogHeader>
+            <DialogTitle className="text-xl font-bold pr-8">
+              {redditItem.title_cn || redditItem.title || '无标题'}
+            </DialogTitle>
+          </DialogHeader>
+          <ScrollArea className="max-h-[calc(90vh-200px)] pr-4">
+            <div className="space-y-4">
+              {(redditItem.summary_cn || redditItem.description) && (
+                <div>
+                  <h3 className="text-sm font-semibold mb-2 text-muted-foreground">摘要</h3>
+                  <p className="text-sm leading-relaxed">{redditItem.summary_cn || redditItem.description}</p>
+                </div>
+              )}
+              
+              <div className="flex flex-wrap items-center gap-3 pt-4 border-t">
+                <div className="flex items-center gap-2 text-sm">
+                  <User className="w-4 h-4 text-muted-foreground" />
+                  <span className="text-muted-foreground">作者：</span>
+                  <span>{redditItem.author || '未知用户'}</span>
+                </div>
+                <div className="flex items-center gap-2 text-sm">
+                  <Calendar className="w-4 h-4 text-muted-foreground" />
+                  <span>{formatDate(redditItem.pubdate)}</span>
+                </div>
+              </div>
+
+              <div className="pt-4 border-t flex justify-center">
+                <a
+                  href={redditItem.link}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-2 text-sm text-primary hover:underline"

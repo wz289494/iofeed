@@ -121,6 +121,9 @@ def query_twitter_data_by_date(date_str: str, limit: Optional[int] = None) -> Li
             b.author,
             b.category,
             s.score,
+            s.source_reliability,
+            s.information_completeness,
+            s.information_quality,
             s.concern,
             c.title_cn,
             c.summary_cn
@@ -159,6 +162,9 @@ def query_twitter_data_by_date(date_str: str, limit: Optional[int] = None) -> Li
                     'author': row.get('author'),
                     'category': row.get('category'),
                     'score': float(row['score']) if row.get('score') is not None else None,
+                    'source_reliability': int(row['source_reliability']) if row.get('source_reliability') is not None else None,
+                    'information_completeness': int(row['information_completeness']) if row.get('information_completeness') is not None else None,
+                    'information_quality': int(row['information_quality']) if row.get('information_quality') is not None else None,
                     'concern': row.get('concern'),
                     'title_cn': row.get('title_cn'),
                     'summary_cn': row.get('summary_cn')
@@ -360,6 +366,9 @@ def get_latest_twitter_data(limit: int = 5) -> List[Dict[str, Any]]:
             b.author,
             b.category,
             s.score,
+            s.source_reliability,
+            s.information_completeness,
+            s.information_quality,
             s.concern,
             c.title_cn,
             c.summary_cn
@@ -399,6 +408,9 @@ def get_latest_twitter_data(limit: int = 5) -> List[Dict[str, Any]]:
                     'author': row.get('author'),
                     'category': row.get('category'),
                     'score': float(row['score']) if row.get('score') is not None else None,
+                    'source_reliability': int(row['source_reliability']) if row.get('source_reliability') is not None else None,
+                    'information_completeness': int(row['information_completeness']) if row.get('information_completeness') is not None else None,
+                    'information_quality': int(row['information_quality']) if row.get('information_quality') is not None else None,
                     'concern': row.get('concern'),
                     'title_cn': row.get('title_cn'),
                     'summary_cn': row.get('summary_cn')
@@ -681,3 +693,96 @@ def get_home_data() -> Dict[str, Any]:
         # Redis查询不到，从数据库查询（今日+昨日）
         logger.info("Redis中无home数据，从数据库查询（今日+昨日）")
         return generate_home_data()
+
+
+def query_twitter_summary_by_date(date_str: str) -> Optional[str]:
+    """
+    查询Twitter数据库指定日期的summary数据
+    
+    Args:
+        date_str: 日期字符串，格式为YYYY-MM-DD
+        
+    Returns:
+        Optional[str]: summary文本，如果不存在则返回None
+    """
+    db = get_twitter_db()
+    if not db.connect():
+        logger.error("Twitter数据库连接失败")
+        return None
+    
+    try:
+        sql = "SELECT summary FROM summary WHERE summary_date = %s"
+        results = db.execute_query(sql, (date_str,))
+        
+        if results and len(results) > 0:
+            return results[0].get('summary')
+        return None
+    except Exception as e:
+        logger.error(f"查询Twitter summary失败: {str(e)}")
+        import traceback
+        logger.error(traceback.format_exc())
+        return None
+    finally:
+        db.close()
+
+
+def query_youtube_summary_by_date(date_str: str) -> Optional[str]:
+    """
+    查询YouTube数据库指定日期的summary数据
+    
+    Args:
+        date_str: 日期字符串，格式为YYYY-MM-DD
+        
+    Returns:
+        Optional[str]: summary文本，如果不存在则返回None
+    """
+    db = get_youtube_db()
+    if not db.connect():
+        logger.error("YouTube数据库连接失败")
+        return None
+    
+    try:
+        sql = "SELECT summary FROM summary WHERE summary_date = %s"
+        results = db.execute_query(sql, (date_str,))
+        
+        if results and len(results) > 0:
+            return results[0].get('summary')
+        return None
+    except Exception as e:
+        logger.error(f"查询YouTube summary失败: {str(e)}")
+        import traceback
+        logger.error(traceback.format_exc())
+        return None
+    finally:
+        db.close()
+
+
+def query_arxiv_summary_by_date(date_str: str) -> Optional[str]:
+    """
+    查询arXiv数据库指定日期的summary数据
+    
+    Args:
+        date_str: 日期字符串，格式为YYYY-MM-DD
+        
+    Returns:
+        Optional[str]: summary文本，如果不存在则返回None
+    """
+    db = get_arxiv_db()
+    if not db.connect():
+        logger.error("arXiv数据库连接失败")
+        return None
+    
+    try:
+        sql = "SELECT summary FROM summary WHERE summary_date = %s"
+        results = db.execute_query(sql, (date_str,))
+        
+        if results and len(results) > 0:
+            return results[0].get('summary')
+        return None
+    except Exception as e:
+        logger.error(f"查询arXiv summary失败: {str(e)}")
+        import traceback
+        logger.error(traceback.format_exc())
+        return None
+    finally:
+        db.close()

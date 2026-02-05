@@ -8,13 +8,14 @@ interface DateSelectProps {
 }
 
 export function DateSelect({ value, onChange }: DateSelectProps) {
-  // 生成最近7天的日期选项（包括今天）
+  // 生成最近7天的日期选项（统一显示为具体日期格式）
   const dateOptions: { label: string; value: string; date: Date }[] = [];
   
   for (let i = 0; i < 7; i++) {
     const date = subDays(new Date(), i);
     const dateStr = format(date, 'yyyy-MM-dd');
-    const label = i === 0 ? '今天' : i === 1 ? '昨天' : format(date, 'MM月dd日');
+    // 统一使用具体日期格式，不再使用"今天"和"昨天"
+    const label = format(date, 'MM月dd日');
     dateOptions.push({ label, value: dateStr, date });
   }
 

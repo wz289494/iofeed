@@ -15,7 +15,10 @@ from apis.api_ops import (
     query_twitter_data_by_date,
     query_youtube_data_by_date,
     query_arxiv_data_by_date,
-    format_date_for_query
+    format_date_for_query,
+    query_twitter_summary_by_date,
+    query_youtube_summary_by_date,
+    query_arxiv_summary_by_date
 )
 from config.settings import production_frontend_url, api_signature_secret
 from utils.logger import get_logger
@@ -248,6 +251,97 @@ async def get_data(date: str = Query(..., description="日期，格式为MMDD，
                     "twitter": [],
                     "youtube": [],
                     "arxiv": []
+                }
+            }
+        )
+
+
+@app.get("/summary")
+async def get_summary(date: str = Query(..., description="日期，格式为MMDD（如0126）或YYYY-MM-DD（如2026-01-26）")):
+    """
+    根据日期查询三个数据库的summary数据
+    
+    Args:
+        date: 日期字符串，格式为MMDD（如0126）或YYYY-MM-DD（如2026-01-26）
+        
+    Returns:
+        JSON: 包含twitter、youtube、arxiv的summary数据的JSON响应
+    """
+    try:
+        # 判断日期格式并转换
+        if len(date) == 4 and date.isdigit():
+            # MMDD格式，转换为YYYY-MM-DD
+            date_str = format_date_for_query(date)
+        elif len(date) == 10 and date.count('-') == 2:
+            # YYYY-MM-DD格式，直接使用
+            date_str = date
+            # 验证日期格式是否正确
+            try:
+                from datetime import datetime
+                datetime.strptime(date_str, '%Y-%m-%d')
+            except ValueError:
+                return JSONResponse(
+                    status_code=400,
+                    content={
+                        "code": 400,
+                        "msg": "日期格式错误，应为MMDD格式（如0126）或YYYY-MM-DD格式（如2026-01-26）",
+                        "data": {
+                            "twitter": None,
+                            "youtube": None,
+                            "arxiv": None
+                        }
+                    }
+                )
+        else:
+            return JSONResponse(
+                status_code=400,
+                content={
+                    "code": 400,
+                    "msg": "日期格式错误，应为MMDD格式（如0126）或YYYY-MM-DD格式（如2026-01-26）",
+                    "data": {
+                        "twitter": None,
+                        "youtube": None,
+                        "arxiv": None
+                    }
+                }
+            )
+        
+        logger.info(f"查询summary数据，日期: {date_str}")
+        
+        # 查询各库的summary数据
+        twitter_summary = query_twitter_summary_by_date(date_str)
+        youtube_summary = query_youtube_summary_by_date(date_str)
+        arxiv_summary = query_arxiv_summary_by_date(date_str)
+        
+        result = {
+            "code": 200,
+            "msg": "success",
+            "data": {
+                "twitter": twitter_summary,
+                "youtube": youtube_summary,
+                "arxiv": arxiv_summary
+            }
+        }
+        
+        logger.info(f"查询summary完成 - Twitter: {'有数据' if twitter_summary else '无数据'}, "
+                   f"YouTube: {'有数据' if youtube_summary else '无数据'}, "
+                   f"arXiv: {'有数据' if arxiv_summary else '无数据'}")
+        
+        return JSONResponse(content=result)
+        
+    except Exception as e:
+        logger.error(f"查询summary失败: {str(e)}")
+        import traceback
+        logger.error(traceback.format_exc())
+        return JSONResponse(
+            status_code=500,
+            content={
+                "code": 500,
+                "msg": f"服务器错误: {str(e)}",
+                "data": {
+                    "twitter": None,
+                    "youtube": None,
+                    "arxiv": None
                 }
             }
         )

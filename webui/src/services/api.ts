@@ -22,6 +22,18 @@ export interface NewsData {
   twitter: TwitterItem[];
   youtube: YouTubeItem[];
   arxiv: ArxivItem[];
+  reddit: RedditItem[];
+}
+
+export interface RedditItem {
+  id: number;
+  link: string;
+  pubdate: string;
+  author: string;
+  title: string | null;
+  title_cn: string | null;
+  description: string | null;
+  summary_cn: string | null;
 }
 
 export interface TwitterItem {
@@ -31,6 +43,9 @@ export interface TwitterItem {
   author: string;
   category: string | null;
   score: number | null;
+  source_reliability: number | null;
+  information_completeness: number | null;
+  information_quality: number | null;
   concern: string | null;
   title_cn: string | null;
   summary_cn: string | null;
@@ -76,7 +91,8 @@ export async function getHomeData(): Promise<NewsData> {
       return {
         twitter: [],
         youtube: [],
-        arxiv: []
+        arxiv: [],
+        reddit: []
       };
     }
     const data = await response.json();
@@ -92,21 +108,24 @@ export async function getHomeData(): Promise<NewsData> {
         return {
           twitter: data.data.twitter || [],
           youtube: data.data.youtube || [],
-          arxiv: data.data.arxiv || []
+          arxiv: data.data.arxiv || [],
+          reddit: data.data.reddit || []
         };
       }
       console.error('API返回错误:', data.msg);
       return {
         twitter: [],
         youtube: [],
-        arxiv: []
+        arxiv: [],
+        reddit: []
       };
     } else {
       // 直接返回数据格式（正常情况）
       return {
         twitter: Array.isArray(data.twitter) ? data.twitter : [],
         youtube: Array.isArray(data.youtube) ? data.youtube : [],
-        arxiv: Array.isArray(data.arxiv) ? data.arxiv : []
+        arxiv: Array.isArray(data.arxiv) ? data.arxiv : [],
+        reddit: Array.isArray(data.reddit) ? data.reddit : []
       };
     }
   } catch (error) {
@@ -115,7 +134,8 @@ export async function getHomeData(): Promise<NewsData> {
     return {
       twitter: [],
       youtube: [],
-      arxiv: []
+      arxiv: [],
+      reddit: []
     };
   }
 }
@@ -151,7 +171,51 @@ export async function getDataByDate(date: string): Promise<NewsData> {
     return {
       twitter: [],
       youtube: [],
-      arxiv: []
+      arxiv: [],
+      reddit: []
+    };
+  }
+}
+
+export interface SummaryData {
+  twitter: string | null;
+  youtube: string | null;
+  arxiv: string | null;
+  reddit: string | null;
+}
+
+/**
+ * 根据日期获取summary数据
+ * @param date 日期字符串，格式为MMDD（如0126）或YYYY-MM-DD（如2026-01-26）
+ */
+export async function getSummaryByDate(date: string): Promise<SummaryData> {
+  try {
+    // 生成签名头
+    const signatureHeaders = generateSignatureHeaders();
+    
+    const response = await fetch(`${API_BASE_URL}/summary?date=${date}`, {
+      headers: {
+        ...signatureHeaders,
+        'Content-Type': 'application/json',
+      },
+    });
+    if (!response.ok) {
+      throw new Error(`HTTP error! status: ${response.status}`);
+    }
+    const data: ApiResponse<SummaryData> = await response.json();
+    console.log('Summary API响应数据:', data);
+    
+    if (data.code === 200) {
+      return data.data;
+    }
+    throw new Error(data.msg || '获取summary失败');
+  } catch (error) {
+    console.error('获取summary数据失败:', error);
+    return {
+      twitter: null,
+      youtube: null,
+      arxiv: null,
+      reddit: null
     };
   }
 }

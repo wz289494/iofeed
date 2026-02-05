@@ -54,16 +54,33 @@ def _upsert_summary(db, summary_date: str, summary_text: str, table: str = "summ
     """
     将 summary 写入数据库，如果同一天已有记录则覆盖。
     """
+    # 确保数据库连接存在
     if not db.connection:
         if not db.connect():
             logger.error("summary表写入时数据库连接失败")
             return False
+    else:
+        # 即使连接存在，也尝试 ping 一下确保连接有效
+        try:
+            db.connection.ping(reconnect=True)
+        except Exception:
+            # ping 失败，重新连接
+            db.close()
+            if not db.connect():
+                logger.error("summary表写入时数据库重连失败")
+                return False
+    
     sql = (
         f"INSERT INTO `{table}` (`summary_date`, `summary`) "
         "VALUES (%s, %s) "
         "ON DUPLICATE KEY UPDATE `summary` = VALUES(`summary`)"
     )
-    return db.execute_update(sql, (summary_date, summary_text))
+    result = db.execute_update(sql, (summary_date, summary_text))
+    
+    if not result:
+        logger.error(f"执行 SQL 失败: {sql}, 参数: ({summary_date}, {len(summary_text)} 字符)")
+    
+    return result
 
 
 # =========================
