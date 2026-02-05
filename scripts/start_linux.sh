@@ -26,9 +26,14 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(dirname "$SCRIPT_DIR")"
 cd "$ROOT" || exit 1
 
-# 按日期保存日志
+# 按日期保存日志，并做简单的日志轮转（保留最近 3 天）
 LOG_DIR="$ROOT/logs"
 mkdir -p "$LOG_DIR"
+
+# 删除 3 天前的历史日志（mtime +2 表示严格大于 2 天，即保留最近 3 天）
+find "$LOG_DIR" -type f -name "backend-*.log" -mtime +2 -delete 2>/dev/null
+find "$LOG_DIR" -type f -name "frontend-*.log" -mtime +2 -delete 2>/dev/null
+
 DATE_LOG=$(date +%Y-%m-%d)
 BACKEND_LOG="$LOG_DIR/backend-$DATE_LOG.log"
 FRONTEND_LOG="$LOG_DIR/frontend-$DATE_LOG.log"

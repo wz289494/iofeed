@@ -112,9 +112,16 @@ desktop.ini
 config/twitter_account.json
 config/youtube_account.json
 
+# 噪声词配置（本地可自定义，不入库）
+config/noise/
+
 # Redis 数据
 dump.rdb
 
 # 其他
 *.orig
 *.rej
+
+# 数据迁移导出文件
+migrate/output/
+migrate/*.sql
