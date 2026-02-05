@@ -9,6 +9,7 @@ import pandas as pd
 from config.prompt.arxiv_noise import ARXIV_NOISE_PROMPT
 from config.prompt.arxiv_category import ARXIV_CATEGORY_PROMPT
 from config.prompt.arxiv_translate import ARXIV_TRANSLATE_PROMPT
+from config.prompt.arxiv_solution import ARXIV_SOLUTION_PROMPT
 from utils.llm import call_qwen
 from utils.logger import get_logger
 from utils.noise_manager import load_arxiv_noise_ids, update_arxiv_noise_ids
@@ -332,5 +333,80 @@ def translate_title_description(df: pd.DataFrame) -> pd.DataFrame:
     # 统计翻译结果
     success_count = len(result_df[(result_df['title_cn'] != '') & (result_df['description_cn'] != '')])
     logger.info(f"翻译完成，成功翻译 {success_count}/{len(result_df)} 条数据")
+    
+    return result_df
+
+
+def add_solution(df: pd.DataFrame) -> pd.DataFrame:
+    """
+    从论文摘要中提取“解决了什么问题”的一句话说明，并新增solution列
+    
+    输入DataFrame，读取description字段，依次将description拼接给prompt，
+    交给qwen模型生成一句话概要，最终输出新增solution一列的df
+    
+    Args:
+        df: 输入的DataFrame，必须包含description列
+        
+    Returns:
+        pd.DataFrame: 添加了solution列的DataFrame
+    """
+    if df is None or df.empty:
+        logger.warning("输入的DataFrame为空")
+        return pd.DataFrame()
+    
+    if 'description' not in df.columns:
+        logger.error("DataFrame中缺少description列")
+        return pd.DataFrame()
+    
+    # 复制DataFrame，避免修改原数据
+    result_df = df.copy()
+    
+    # 初始化solution列
+    result_df['solution'] = ''
+    
+    # 遍历每一行数据
+    for row_idx, (idx, row) in enumerate(result_df.iterrows(), 1):
+        try:
+            description = str(row['description']) if pd.notna(row['description']) else ''
+            
+            if not description:
+                logger.warning(f"第 {idx} 行description为空，solution设为空")
+                result_df.at[idx, 'solution'] = ''
+                continue
+            
+            # 拼接提示词和论文摘要
+            full_prompt = f"{ARXIV_SOLUTION_PROMPT}\n{description}"
+            
+            # 调用Qwen模型生成解决问题的一句话
+            response = call_qwen(full_prompt)
+            
+            if not response:
+                logger.warning(f"第 {idx} 行调用Qwen失败，solution设为空")
+                result_df.at[idx, 'solution'] = ''
+                continue
+            
+            # 直接使用模型返回的文本，做适当清洗和截断
+            solution_text = str(response).strip()
+            
+            if not solution_text:
+                logger.warning(f"第 {idx} 行Qwen返回内容为空，solution设为空")
+                result_df.at[idx, 'solution'] = ''
+                continue
+            
+            # 为安全起见，截断到50个字符（模型已被提示不超过50字）
+            solution_text = solution_text[:50]
+            
+            # 更新DataFrame
+            result_df.at[idx, 'solution'] = solution_text
+            logger.info(f"第 {idx} 行solution生成完成")
+        
+        except Exception as e:
+            logger.error(f"处理第 {idx} 行solution时发生错误: {str(e)}")
+            result_df.at[idx, 'solution'] = ''
+            continue
+    
+    # 统计生成结果
+    success_count = len(result_df[result_df['solution'] != ''])
+    logger.info(f"solution生成完成，成功生成 {success_count}/{len(result_df)} 条数据")
     
     return result_df

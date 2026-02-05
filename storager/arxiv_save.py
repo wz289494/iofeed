@@ -20,7 +20,7 @@ def save_arxiv_data(df: pd.DataFrame, ignore_duplicate: bool = True) -> bool:
     
     将不同的字段分别存到不同的表中：
     - base表：id, link, pub_date, author, updated, link_doi, link_pdf, arxiv_id, doi, category
-    - content表：id, title, description, title_cn, description_cn, comment, journal_ref
+    - content表：id, title, description, title_cn, description_cn, solution, comment, journal_ref
     
     Args:
         df: 输入的DataFrame，包含所有字段
@@ -43,7 +43,7 @@ def save_arxiv_data(df: pd.DataFrame, ignore_duplicate: bool = True) -> bool:
     try:
         # 定义各表需要的字段
         base_fields = ['id', 'link', 'pub_date', 'author', 'updated', 'link_doi', 'link_pdf', 'arxiv_id', 'doi', 'category']
-        content_fields = ['id', 'title', 'description', 'title_cn', 'description_cn', 'comment', 'journal_ref']
+        content_fields = ['id', 'title', 'description', 'title_cn', 'description_cn', 'solution', 'comment', 'journal_ref']
         
         # 检查DataFrame中是否包含必要的字段
         missing_base = [f for f in base_fields if f not in df.columns]

@@ -8,6 +8,7 @@ import logging
 from core.twitter_core import run_twitter_core
 from core.youtube_core import run_youtube_core
 from core.arxiv_core import run_arxiv_core
+from summary.summary import run_daily_summaries
 from utils.logger import setup_logger, get_logger
 from config.settings import scheduler_interval_minutes
 from apis.api_ops import update_redis_home
@@ -71,6 +72,23 @@ def run_scheduled_task():
         logger.error(traceback.format_exc())
 
 
+def run_summary_task():
+    """
+    执行每日跨源总结任务（Twitter / YouTube / arXiv）
+    默认在每天 23:30 运行一次
+    """
+    try:
+        success = run_daily_summaries()
+        if success:
+            logger.info("每日跨源总结任务执行成功")
+        else:
+            logger.error("每日跨源总结任务执行存在失败子任务")
+    except Exception as e:
+        logger.error(f"每日跨源总结任务执行时发生错误: {str(e)}")
+        import traceback
+        logger.error(traceback.format_exc())
+
+
 def start_scheduler():
     """
     启动调度器
@@ -81,8 +99,11 @@ def start_scheduler():
     # 立即执行任务
     run_scheduled_task()
 
-    # 设置定时任务：按配置的分钟数执行
+    # 设置定时任务：按配置的分钟数执行核心采集任务
     schedule.every(scheduler_interval_minutes).minutes.do(run_scheduled_task)
+
+    # 每天 23:30 执行一次跨源总结任务
+    schedule.every().day.at("23:30").do(run_summary_task)
 
     # 持续运行
     try:

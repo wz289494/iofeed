@@ -45,13 +45,14 @@ def init_arxiv_database() -> bool:
         'category': 'VARCHAR(50)'
     }
     
-    # content表：id, title, description, title_cn, description_cn, comment, journal_ref
+    # content表：id, title, description, title_cn, description_cn, solution, comment, journal_ref
     content_table_schema = {
         'id': 'BIGINT UNSIGNED NOT NULL',
         'title': 'VARCHAR(500) NOT NULL',
         'description': 'TEXT NOT NULL',
         'title_cn': 'VARCHAR(500)',
         'description_cn': 'TEXT',
+        'solution': 'VARCHAR(500)',
         'comment': 'TEXT',
         'journal_ref': 'VARCHAR(500)'
     }
@@ -103,17 +104,21 @@ def init_arxiv_database() -> bool:
             db.close()
             return False
     else:
-        # 检查content表是否有category字段，如果有则删除（迁移到base表）
+        # 检查content表字段，处理历史字段兼容（保留已有字段，不主动删除）
         try:
             columns = db.execute_query("SHOW COLUMNS FROM `content`")
             column_names = [col['Field'] for col in columns] if columns else []
             
-            if 'category' in column_names:
-                logger.info("content表存在category字段，正在删除（已迁移到base表）...")
-                db.execute_update("ALTER TABLE `content` DROP COLUMN `category`")
-                logger.info("content表category字段删除成功")
+            # 如果缺少solution字段，则添加（老库平滑升级）
+            if 'solution' not in column_names:
+                logger.info("content表缺少solution字段，正在添加...")
+                db.execute_update(
+                    "ALTER TABLE `content` "
+                    "ADD COLUMN `solution` VARCHAR(500) AFTER `description_cn`"
+                )
+                logger.info("content表solution字段添加成功")
         except Exception as e:
-            logger.warning(f"检查或删除content表category字段时发生错误: {str(e)}")
+            logger.warning(f"检查或调整content表字段时发生错误: {str(e)}")
     
     # 关闭连接
     db.close()

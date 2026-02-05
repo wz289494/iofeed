@@ -44,6 +44,7 @@ class ArxivDataModel(BaseModel):
     
     title_cn: Optional[str] = Field(None, description="中文标题（translate_title_description）")
     description_cn: Optional[str] = Field(None, description="中文摘要/描述（translate_title_description）")
+    solution: Optional[str] = Field(None, description="论文解决了什么问题的一句话概括")
     
     class Config:
         """Pydantic配置"""
@@ -77,7 +78,8 @@ class ArxivDataModel(BaseModel):
             'doi': 'VARCHAR(200)',
             'category': 'VARCHAR(50)',
             'title_cn': 'VARCHAR(500)',
-            'description_cn': 'TEXT'
+            'description_cn': 'TEXT',
+            'solution': 'VARCHAR(500)'
         }
     
     @classmethod
@@ -128,7 +130,7 @@ class ArxivDataModel(BaseModel):
             if value is None:
                 # 根据字段类型设置默认值
                 if key in ['updated', 'link_doi', 'link_pdf', 'comment', 'journal_ref', 
-                          'arxiv_id', 'doi', 'category', 'title_cn', 'description_cn']:
+                          'arxiv_id', 'doi', 'category', 'title_cn', 'description_cn', 'solution']:
                     db_data[key] = None  # 字符串字段保持None
                 else:
                     db_data[key] = value
