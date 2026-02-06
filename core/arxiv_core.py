@@ -9,7 +9,12 @@ from storager.arxiv_init import init_arxiv_database
 from storager.arxiv_save import save_arxiv_data
 from crawler.crawler_arxiv import crawl_arxiv_category
 from parser.parser_arxiv import parse_arxiv_atom
-from augmenter.augmenter_arxiv import remove_noise, add_category, translate_title_description
+from augmenter.augmenter_arxiv import (
+    remove_noise,
+    add_category,
+    translate_title_description,
+    add_solution,
+)
 from utils.sql import get_arxiv_db
 from models.arxiv_scheme import validate_arxiv_dataframe_row
 from utils.logger import get_logger
@@ -181,7 +186,14 @@ def run_arxiv_core() -> bool:
         
         logger.info("翻译完成: 所有数据已翻译")
         
-        # 步骤8: 格式校验
+        # 步骤8: 生成solution字段（论文提出了什么 + 解决了什么问题）
+        filtered_df = add_solution(filtered_df)
+        if filtered_df.empty:
+            logger.info("生成solution完成: 生成后无数据")
+            return True
+        logger.info("生成solution完成: 所有数据已生成solution或为空字符串")
+        
+        # 步骤9: 格式校验
         valid_rows = []
         invalid_count = 0
         
@@ -200,7 +212,7 @@ def run_arxiv_core() -> bool:
         validated_df = filtered_df.loc[valid_rows].copy()
         logger.info(f"数据校验完成，有效数据 {len(validated_df)}/{len(filtered_df)} 条")
         
-        # 步骤9: 保存到数据库
+        # 步骤10: 保存到数据库
         if save_arxiv_data(validated_df, ignore_duplicate=True):
             pass
         else:
