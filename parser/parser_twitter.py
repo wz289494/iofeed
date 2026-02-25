@@ -1,14 +1,11 @@
 """
-Twitter RSS解析器模块
-解析Twitter RSS响应并转换为DataFrame
+Twitter 解析器模块
+解析 Twitter 官方 API 返回的数据并转换为 DataFrame
 """
 import hashlib
-from typing import Optional
-from datetime import datetime
-import xml.etree.ElementTree as ET
+from typing import Optional, Dict, Any, List
+from datetime import datetime, timezone
 import pandas as pd
-from requests import Response
-import html
 
 from utils.logger import get_logger
 
@@ -19,120 +16,116 @@ logger = get_logger('parser_twitter')
 # 最大提取数量
 MAX_ITEMS = 10
 
+
 def _generate_id_from_link(link: str) -> int:
     """
     将link通过算法加密为数值ID
-    
+
     Args:
         link: Twitter推文链接
-        
+
     Returns:
         int: 加密后的数值ID
     """
-    # 使用SHA256哈希算法
     hash_object = hashlib.sha256(link.encode('utf-8'))
     hash_hex = hash_object.hexdigest()
-    
-    # 将16进制字符串转换为整数（取前16位避免溢出）
-    # 使用int(hash_hex[:16], 16)可能太大，改用取模
-    hash_int = int(hash_hex[:15], 16) % (10 ** 15)
-    
+    hash_int = int(hash_hex[:15], 16) % (10**15)
     return hash_int
 
 
-def parse_twitter_rss(response: Response) -> Optional[pd.DataFrame]:
+def _format_pub_date(dt: datetime) -> str:
     """
-    解析Twitter RSS响应并转换为DataFrame
-    
+    将 datetime 转换为 RFC1123 风格，例如:
+    Wed, 04 Feb 2026 07:53:30 GMT
+    """
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    else:
+        dt = dt.astimezone(timezone.utc)
+    return dt.strftime("%a, %d %b %Y %H:%M:%S GMT")
+
+
+def parse_twitter_rss(api_data: Dict[str, Any]) -> Optional[pd.DataFrame]:
+    """
+    解析 Twitter 官方 API 数据并转换为 DataFrame
+
     Args:
-        response: requests响应对象，包含RSS XML数据
-        
+        api_data: 由 crawler_twitter.crawl_twitter_user 返回的字典，
+                  形如 {"username": str, "tweets": [...]}
+
     Returns:
-        pd.DataFrame: 包含解析后数据的DataFrame，如果解析失败则返回None
+        pd.DataFrame: 包含解析后数据的 DataFrame，如果解析失败则返回None
     """
-    if response is None:
-        logger.error("响应对象为None，无法解析")
-        return None
-    
-    if response.status_code != 200:
-        logger.error(f"响应状态码不是200: {response.status_code}")
-        return None
-    
-    try:
-        # 解析XML
-        root = ET.fromstring(response.text)
-        
-        # 定义命名空间
-        namespaces = {
-            'atom': 'http://www.w3.org/2005/Atom',
-            'rss': 'http://www.w3.org/2005/Atom'
-        }
-        
-        # 查找所有item元素
-        items = root.findall('.//item')
-        
-        if not items:
-            logger.warning("未找到任何item元素")
-            return pd.DataFrame()
-                
-        # 限制提取数量，只取最前面的MAX_ITEMS条
-        items = items[:MAX_ITEMS]
-        
-        # 存储解析后的数据
-        parsed_data = []
-        
-        for idx, item in enumerate(items, 1):
-            try:
-                # 提取各个字段
-                title_elem = item.find('title')
-                title = html.unescape(title_elem.text) if title_elem is not None and title_elem.text else ''
-                
-                description_elem = item.find('description')
-                description = html.unescape(description_elem.text) if description_elem is not None and description_elem.text else ''
-                
-                link_elem = item.find('link')
-                link = link_elem.text if link_elem is not None and link_elem.text else ''
-                
-                pub_date_elem = item.find('pubDate')
-                pub_date = pub_date_elem.text if pub_date_elem is not None and pub_date_elem.text else ''
-                
-                author_elem = item.find('author')
-                author = author_elem.text if author_elem is not None and author_elem.text else ''
-                
-                # 生成ID（从link加密）
-                tweet_id = _generate_id_from_link(link) if link else 0
-                
-                # 添加到数据列表
-                parsed_data.append({
-                    'id': tweet_id,
-                    'title': title,
-                    'description': description,
-                    'link': link,
-                    'pub_date': pub_date,
-                    'author': author
-                })
-                
-            except Exception as e:
-                logger.warning(f"解析第 {idx} 条item时发生错误: {str(e)}")
-                continue
-        
-        if not parsed_data:
-            logger.warning("解析后没有有效数据")
-            return pd.DataFrame()
-        
-        # 创建DataFrame
-        df = pd.DataFrame(parsed_data)
-        
-        # 确保id列在第一列
-        columns_order = ['id'] + [col for col in df.columns if col != 'id']
-        df = df[columns_order]
-                
-        return df
-        
-    except ET.ParseError as e:
-        logger.error(f"XML解析错误: {str(e)}")
-        return None
-    except Exception as e:
-        logger.error(f"解析过程中发生未知错误: {str(e)}")
+    if not api_data:
+        logger.error("API 数据为空，无法解析")
         return None
 
+    username: str = api_data.get("username", "")
+    tweets: List[Dict[str, Any]] = api_data.get("tweets") or []
+
+    if not tweets:
+        logger.warning("未找到任何推文数据")
+        return pd.DataFrame()
+
+    if not username:
+        logger.warning("未找到用户名")
+        return pd.DataFrame()
+
+    author_name = username
+
+    parsed_data: List[Dict[str, Any]] = []
+
+    for idx, tweet in enumerate(tweets[:MAX_ITEMS], 1):
+        try:
+            text = tweet.get("text", "") or ""
+            raw_id = tweet.get("id")
+            created_at = tweet.get("created_at")
+
+            if not raw_id or not username:
+                logger.warning(f"第 {idx} 条推文缺少 id 或 username，跳过")
+                continue
+
+            # 帖子链接
+            link = f"https://twitter.com/{username}/status/{raw_id}"
+
+            # twitter_id：使用 link 加密生成
+            tweet_id = _generate_id_from_link(link)
+
+            # 处理时间格式 -> Wed, 04 Feb 2026 07:53:30 GMT
+            pub_date_str = ""
+            if isinstance(created_at, datetime):
+                pub_date_str = _format_pub_date(created_at)
+            elif isinstance(created_at, str) and created_at:
+                try:
+                    # 兼容 ISO8601 字符串
+                    dt = datetime.fromisoformat(created_at.replace("Z", "+00:00"))
+                    pub_date_str = _format_pub_date(dt)
+                except Exception as e:
+                    logger.warning(f"第 {idx} 条推文时间解析失败: {created_at} ({e})")
+
+            parsed_data.append(
+                {
+                    "id": tweet_id,
+                    "title": text,         # title 使用 text
+                    "description": text,   # description 使用 text
+                    "link": link,          # 帖子链接
+                    "pub_date": pub_date_str,
+                    "author": author_name,
+                }
+            )
+
+        except Exception as e:
+            logger.warning(f"解析第 {idx} 条推文时发生错误: {str(e)}")
+            continue
+
+    if not parsed_data:
+        logger.warning("解析后没有有效数据")
+        return pd.DataFrame()
+
+    df = pd.DataFrame(parsed_data)
+
+    # 确保 id 列在第一列
+    columns_order = ["id"] + [col for col in df.columns if col != "id"]
+    df = df[columns_order]
+
+    return df

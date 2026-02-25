@@ -11,20 +11,20 @@ import os
 env_path = Path(__file__).parent.parent / '.env'
 load_dotenv(dotenv_path=env_path)
 
-# Twitter RSSHub配置
-rsshub_ip_twitter: str = os.getenv('RSSHUB_IP_TWITTER', '')
+# Twitter BEARER TOKEN 配置
+twitter_bearer_token: str = os.getenv('TWITTER_BEARER_TOKEN', '')
 
-# Youtube RSSHub配置
-rsshub_ip_youtube: str = os.getenv('RSSHUB_IP_YOUTUBE', '')
+# YouTube Data API配置
+youtube_api_key: str = os.getenv('YOUTUBE_API_KEY', '')
 
-# YouTube字幕服务地址
-youtube_subtitle_service_url: str = os.getenv('YOUTUBE_SUBTITLE_SERVICE_URL', '')
+# Supadata API配置（用于获取YouTube字幕）
+supadata_api_key: str = os.getenv('SUPADATA_API_KEY', '')
 
 # 关心领域配置（用|分隔）
 concern ='翻译|notebooklm|文本创作benchmark|角色扮演|角色扮演benchmark'
 
 # 调度器配置，单位：分钟，默认60分钟
-scheduler_interval_minutes = 180
+scheduler_interval_minutes = 720
 
 # 生产环境前端地址（可选，用于CORS配置）
 production_frontend_url: str = os.getenv('PRODUCTION_FRONTEND_URL', '')

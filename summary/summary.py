@@ -20,7 +20,7 @@ from apis.api_ops import parse_arxiv_date
 from storager.twitter_init import init_twitter_database
 from storager.youtube_init import init_youtube_database
 from storager.arxiv_init import init_arxiv_database
-from utils.llm import call_qwen
+from utils.llm import call_gemini
 from utils.logger import get_logger
 from utils.sql import get_twitter_db, get_youtube_db, get_arxiv_db
 
@@ -156,7 +156,7 @@ def generate_twitter_daily_summary() -> bool:
             summary_text = f"{date_str} Twitter 数据缺少可用中文标题，暂无有效日度总结。"
         else:
             full_prompt = TWITTER_DAILY_SUMMARY_PROMPT + "\n".join(lines)
-            response = call_qwen(full_prompt)
+            response = call_gemini(full_prompt)
             if not response:
                 logger.error("调用 Qwen 生成 Twitter 日总结失败")
                 return False
@@ -249,7 +249,7 @@ def generate_youtube_daily_summary() -> bool:
         else:
             joined = "\n\n---\n\n".join(parts)
             full_prompt = YOUTUBE_GOLDEN_INSIGHTS_PROMPT + "\n\n" + joined
-            response = call_qwen(full_prompt)
+            response = call_gemini(full_prompt)
             if not response:
                 logger.error("调用 Qwen 生成 YouTube 日总结失败")
                 return False
@@ -378,7 +378,7 @@ def generate_arxiv_daily_summary() -> bool:
                 summary_text = f"{date_str} arXiv 数据缺少可用 solution 字段，暂无分类总结。"
             else:
                 full_prompt = ARXIV_DAILY_SUMMARY_PROMPT + "\n".join(lines)
-                response = call_qwen(full_prompt)
+                response = call_gemini(full_prompt)
                 if not response:
                     logger.error("调用 Qwen 生成 arXiv 日总结失败")
                     db.close()

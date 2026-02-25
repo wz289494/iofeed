@@ -10,7 +10,7 @@ from config.prompt.arxiv_noise import ARXIV_NOISE_PROMPT
 from config.prompt.arxiv_category import ARXIV_CATEGORY_PROMPT
 from config.prompt.arxiv_translate import ARXIV_TRANSLATE_PROMPT
 from config.prompt.arxiv_solution import ARXIV_SOLUTION_PROMPT
-from utils.llm import call_qwen
+from utils.llm import call_gemini
 from utils.logger import get_logger
 from utils.noise_manager import load_arxiv_noise_ids, update_arxiv_noise_ids
 
@@ -91,7 +91,7 @@ def remove_noise(df: pd.DataFrame) -> pd.DataFrame:
             full_prompt = ARXIV_NOISE_PROMPT + description
                         
             # 调用Qwen模型判断
-            response = call_qwen(full_prompt)
+            response = call_gemini(full_prompt)
             
             if not response:
                 logger.warning(f"第 {idx} 行调用Qwen失败，跳过")
@@ -200,7 +200,7 @@ def add_category(df: pd.DataFrame) -> pd.DataFrame:
             full_prompt = ARXIV_CATEGORY_PROMPT + description
                         
             # 调用Qwen模型分类
-            response = call_qwen(full_prompt)
+            response = call_gemini(full_prompt)
             
             if not response:
                 logger.warning(f"第 {idx} 行调用Qwen失败，分类设为空")
@@ -292,7 +292,7 @@ def translate_title_description(df: pd.DataFrame) -> pd.DataFrame:
             full_prompt = f"{ARXIV_TRANSLATE_PROMPT}\n标题：{title}\n摘要：{description}"
             
             # 调用Qwen模型翻译
-            response = call_qwen(full_prompt)
+            response = call_gemini(full_prompt)
             
             if not response:
                 logger.warning(f"第 {idx} 行调用Qwen失败，跳过")
@@ -378,7 +378,7 @@ def add_solution(df: pd.DataFrame) -> pd.DataFrame:
             full_prompt = f"{ARXIV_SOLUTION_PROMPT}\n{description}"
             
             # 调用Qwen模型生成解决问题的一句话
-            response = call_qwen(full_prompt)
+            response = call_gemini(full_prompt)
             
             if not response:
                 logger.warning(f"第 {idx} 行调用Qwen失败，solution设为空")

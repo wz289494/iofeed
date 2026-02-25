@@ -78,10 +78,10 @@ def run_youtube_core() -> bool:
                 retry_count = 0
 
                 while retry_count <= max_retries:
-                    response = crawl_youtube_user(account)
+                    api_data = crawl_youtube_user(account)
 
-                    if response:
-                        df = parse_youtube_rss(response)
+                    if api_data:
+                        df = parse_youtube_rss(api_data)
 
                         if df is not None and not df.empty:
                             all_dataframes.append(df)

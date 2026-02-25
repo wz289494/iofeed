@@ -65,17 +65,17 @@ def run_twitter_core() -> bool:
         max_retries = 3  # 最大重试次数
         retry_delay = 3  # 重试间隔（秒）
         
-        for idx, account in enumerate(accounts, 1):
+        for idx, (account_name, user_id) in enumerate(accounts.items(), 1):
             try:
-                logger.info(f"  正在爬取第 {idx}/{len(accounts)} 个账号: {account}")
+                logger.info(f"  正在爬取第 {idx}/{len(accounts)} 个账号: {account_name} (ID: {user_id})")
                 
                 df = None
                 retry_count = 0
                 
                 # 爬取和解析循环，如果解析无数据则重试
                 while retry_count <= max_retries:
-                    # 爬取数据
-                    response = crawl_twitter_user(account)
+                    # 爬取数据（传递用户名和用户ID）
+                    response = crawl_twitter_user(user_id, account_name)
                     
                     if response:
                         # 解析数据
@@ -86,33 +86,33 @@ def run_twitter_core() -> bool:
                             # 解析成功，有数据
                             all_dataframes.append(df)
                             if retry_count > 0:
-                                logger.info(f"  账号 {account} 第 {retry_count + 1} 次重试成功，获得 {len(df)} 条数据")
+                                logger.info(f"  账号 {account_name} 第 {retry_count + 1} 次重试成功，获得 {len(df)} 条数据")
                             else:
-                                logger.info(f"  账号 {account} 爬取成功，获得 {len(df)} 条数据")
+                                logger.info(f"  账号 {account_name} 爬取成功，获得 {len(df)} 条数据")
                             break  # 成功获取数据，跳出重试循环
                         else:
                             # 解析后无数据，准备重试
                             retry_count += 1
                             if retry_count <= max_retries:
-                                logger.warning(f"  账号 {account} 解析后无数据，准备第 {retry_count} 次重试（最多 {max_retries} 次）")
+                                logger.warning(f"  账号 {account_name} 解析后无数据，准备第 {retry_count} 次重试（最多 {max_retries} 次）")
                                 time.sleep(retry_delay)
                             else:
-                                logger.warning(f"  账号 {account} 解析后无数据，已重试 {max_retries} 次仍无数据")
+                                logger.warning(f"  账号 {account_name} 解析后无数据，已重试 {max_retries} 次仍无数据")
                     else:
                         # 爬取失败，准备重试
                         retry_count += 1
                         if retry_count <= max_retries:
-                            logger.warning(f"  账号 {account} 爬取失败，准备第 {retry_count} 次重试（最多 {max_retries} 次）")
+                            logger.warning(f"  账号 {account_name} 爬取失败，准备第 {retry_count} 次重试（最多 {max_retries} 次）")
                             time.sleep(retry_delay)
                         else:
-                            logger.warning(f"  账号 {account} 爬取失败，已重试 {max_retries} 次仍失败")
+                            logger.warning(f"  账号 {account_name} 爬取失败，已重试 {max_retries} 次仍失败")
                 
                 # 间隔2秒（账号之间的间隔）
                 if idx < len(accounts):
                     time.sleep(2)
                     
             except Exception as e:
-                logger.error(f"  处理账号 {account} 时发生错误: {str(e)}")
+                logger.error(f"  处理账号 {account_name} 时发生错误: {str(e)}")
                 continue
         
         # 步骤4: 拼接所有数据

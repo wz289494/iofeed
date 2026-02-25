@@ -4,17 +4,22 @@ YouTube数据增强模块
 """
 import json
 import time
-from typing import Optional
-from urllib.parse import quote
+import re
+import html
+from typing import Optional, Tuple
+from urllib.parse import quote, urlparse, parse_qs
 import pandas as pd
 import requests
+import googleapiclient.discovery
+import googleapiclient.errors
+from supadata import Supadata, SupadataError
 
 from config.prompt.youtube_noise import YOUTUBE_NOISE_PROMPT
 from config.prompt.youtube_outline import YOUTUBE_OUTLINE_PROMPT
 from config.prompt.youtube_summary import YOUTUBE_SUMMARY_PROMPT
 from config.prompt.youtube_translate import YOUTUBE_TRANSLATE_PROMPT
-from config.settings import youtube_subtitle_service_url
-from utils.llm import call_qwen
+from config.settings import supadata_api_key
+from utils.llm import call_gemini
 from utils.logger import get_logger
 from utils.noise_manager import load_youtube_noise_ids, update_youtube_noise_ids
 
@@ -117,7 +122,7 @@ def remove_noise(df: pd.DataFrame) -> pd.DataFrame:
             full_prompt = YOUTUBE_NOISE_PROMPT + description
             
             # 调用Qwen模型判断
-            response = call_qwen(full_prompt)
+            response = call_gemini(full_prompt)
             
             if not response:
                 logger.warning(f"第 {idx} 行调用Qwen失败，跳过")
@@ -214,7 +219,7 @@ def translate_title_description(df: pd.DataFrame) -> pd.DataFrame:
             full_prompt = f"{YOUTUBE_TRANSLATE_PROMPT}\n标题：{title}\n摘要：{description}"
             
             # 调用Qwen模型翻译
-            response = call_qwen(full_prompt)
+            response = call_gemini(full_prompt)
             
             if not response:
                 logger.warning(f"第 {idx} 行调用Qwen失败，跳过")
@@ -259,13 +264,134 @@ def translate_title_description(df: pd.DataFrame) -> pd.DataFrame:
     return result_df
 
 
+def _extract_video_id_from_link(link: str) -> Optional[str]:
+    """
+    从YouTube链接中提取视频ID
+    
+    Args:
+        link: YouTube视频链接，例如: https://www.youtube.com/watch?v=VIDEO_ID
+        
+    Returns:
+        str: 视频ID，如果提取失败则返回None
+    """
+    if not link:
+        return None
+    
+    try:
+        # 处理各种YouTube链接格式
+        # https://www.youtube.com/watch?v=VIDEO_ID
+        # https://youtu.be/VIDEO_ID
+        # https://www.youtube.com/embed/VIDEO_ID
+        
+        # 方法1: 从 watch?v= 提取
+        match = re.search(r'(?:watch\?v=|youtu\.be/|embed/)([a-zA-Z0-9_-]{11})', link)
+        if match:
+            return match.group(1)
+        
+        # 方法2: 使用urlparse解析
+        parsed = urlparse(link)
+        if parsed.hostname and ('youtube.com' in parsed.hostname or 'youtu.be' in parsed.hostname):
+            if 'youtu.be' in parsed.hostname:
+                # https://youtu.be/VIDEO_ID
+                video_id = parsed.path.lstrip('/')
+                if len(video_id) == 11:
+                    return video_id
+            else:
+                # https://www.youtube.com/watch?v=VIDEO_ID
+                query_params = parse_qs(parsed.query)
+                if 'v' in query_params:
+                    return query_params['v'][0]
+        
+        return None
+    except Exception as e:
+        logger.warning(f"提取视频ID失败: {link}, 错误: {str(e)}")
+        return None
+
+
+def _get_youtube_service(api_key: str):
+    """
+    创建并返回 YouTube Data API 服务对象
+    
+    Args:
+        api_key: YouTube Data API 密钥
+        
+    Returns:
+        YouTube API 服务对象，如果失败则返回None
+    """
+    try:
+        youtube = googleapiclient.discovery.build(
+            "youtube",
+            "v3",
+            developerKey=api_key,
+            cache_discovery=False
+        )
+        return youtube
+    except Exception as e:
+        logger.error(f"创建YouTube服务对象失败: {str(e)}")
+        return None
+
+
+def _get_subtitle_with_supadata(link: str) -> Tuple[Optional[str], Optional[str]]:
+    """
+    使用Supadata获取YouTube视频字幕
+    
+    Args:
+        link: YouTube视频链接
+        
+    Returns:
+        tuple: (字幕文本, 错误信息)，如果失败则返回 (None, 错误信息)
+    """
+    if not supadata_api_key:
+        return None, "Supadata API Key未配置，请在.env文件中设置SUPADATA_API_KEY"
+    
+    try:
+        # 初始化Supadata客户端
+        supadata = Supadata(api_key=supadata_api_key)
+        
+        # 获取字幕
+        transcript = supadata.transcript(
+            url=link,
+            lang="en",  # 优先获取英语字幕
+            text=True,  # 返回纯文本而不是带时间戳的块
+            mode="auto"  # 自动模式：native -> auto -> generate
+        )
+        
+        # 提取字幕内容
+        if hasattr(transcript, 'content'):
+            subtitle_text = transcript.content
+        elif isinstance(transcript, str):
+            subtitle_text = transcript
+        else:
+            subtitle_text = str(transcript)
+        
+        if not subtitle_text:
+            return None, "字幕内容为空"
+        
+        # 解码HTML实体（可能需要多次解码，处理双重编码的情况，如 &amp;#39; -> &#39; -> '）
+        # 最多解码3次，避免无限循环
+        for _ in range(3):
+            decoded = html.unescape(subtitle_text)
+            if decoded == subtitle_text:
+                break
+            subtitle_text = decoded
+        
+        # 清理多余的空白字符（保留换行，但合并多个空格）
+        subtitle_text = re.sub(r'[ \t]+', ' ', subtitle_text)  # 合并空格和制表符
+        subtitle_text = re.sub(r'\n\s*\n', '\n\n', subtitle_text)  # 合并多个空行
+        subtitle_text = subtitle_text.strip()
+        
+        return subtitle_text, None
+        
+    except SupadataError as e:
+        return None, f"Supadata API错误: {str(e)}"
+    except Exception as e:
+        return None, f"获取字幕时发生错误: {str(e)}"
+
+
 def add_subtitle(df: pd.DataFrame) -> pd.DataFrame:
     """
-    获取英文字幕：根据 link 列构造请求，调用字幕接口，为每条视频获取字幕。
+    获取英文字幕：根据 link 列使用Supadata获取字幕。
     严格控制每 3 秒请求一次；优先提取 en，无 en 则该行 subtitle 为空。
-
-    接口示例：
-    {"status":"success","url":"...","subtitles":{"en":"...", ...}}
 
     Args:
         df: 输入的 DataFrame，必须包含 link 列
@@ -284,12 +410,10 @@ def add_subtitle(df: pd.DataFrame) -> pd.DataFrame:
     result_df = df.copy()
     result_df['subtitle'] = ''
 
-    # 如果未配置字幕服务URL，则跳过字幕获取
-    if not youtube_subtitle_service_url:
-        logger.warning("YouTube字幕服务URL未配置，跳过字幕获取")
+    # 如果未配置Supadata API Key，则跳过字幕获取
+    if not supadata_api_key:
+        logger.warning("Supadata API Key未配置，请在.env文件中设置SUPADATA_API_KEY，跳过字幕获取")
         return result_df
-
-    base_url = youtube_subtitle_service_url
 
     for idx, row in result_df.iterrows():
         link = row.get('link')
@@ -301,30 +425,25 @@ def add_subtitle(df: pd.DataFrame) -> pd.DataFrame:
         link = str(link).strip()
 
         try:
-            api_url = f"{base_url}?url={quote(link, safe='')}"
-            resp = requests.get(api_url, timeout=30)
-            if resp.status_code != 200:
-                logger.warning(f"第 {idx} 行字幕接口请求失败，状态码: {resp.status_code}")
+            # 使用Supadata获取字幕
+            subtitle_text, error = _get_subtitle_with_supadata(link)
+            
+            if error:
+                logger.warning(f"第 {idx} 行获取字幕失败: {error}")
                 time.sleep(3)  # 每次获取之间空 3 秒
                 continue
 
-            data = resp.json()
-            if data.get('status') != 'success':
-                logger.warning(f"第 {idx} 行字幕接口返回 status 非 success，跳过")
+            if not subtitle_text:
+                logger.info(f"第 {idx} 行字幕内容为空")
                 time.sleep(3)  # 每次获取之间空 3 秒
                 continue
 
-            subtitles = data.get('subtitles') or {}
-            en_text = subtitles.get('en')
-            if en_text:
-                result_df.at[idx, 'subtitle'] = en_text
-                logger.info(f"第 {idx} 行获取英文字幕成功")
-            else:
-                logger.info(f"第 {idx} 行无 en 字幕，跳过")
-        except requests.exceptions.RequestException as e:
-            logger.warning(f"第 {idx} 行字幕请求异常: {str(e)}")
-        except json.JSONDecodeError as e:
-            logger.warning(f"第 {idx} 行字幕响应 JSON 解析失败: {str(e)}")
+            # 保存字幕文本
+            result_df.at[idx, 'subtitle'] = subtitle_text
+            logger.info(f"第 {idx} 行获取英文字幕成功，长度: {len(subtitle_text)} 字符")
+
+        except SupadataError as e:
+            logger.warning(f"第 {idx} 行Supadata API错误: {str(e)}")
         except Exception as e:
             logger.error(f"第 {idx} 行获取字幕时发生错误: {str(e)}")
 
@@ -371,7 +490,7 @@ def add_summary(df: pd.DataFrame) -> pd.DataFrame:
         try:
             # 1. 生成大纲
             outline_prompt = YOUTUBE_OUTLINE_PROMPT + subtitle
-            outline_resp = call_qwen(outline_prompt)
+            outline_resp = call_gemini(outline_prompt)
             if not outline_resp:
                 logger.warning(f"第 {idx} 行大纲生成调用 Qwen 失败，跳过")
                 continue
@@ -383,7 +502,7 @@ def add_summary(df: pd.DataFrame) -> pd.DataFrame:
 
             # 2. 根据 outline + subtitle 生成摘要
             summary_prompt = YOUTUBE_SUMMARY_PROMPT.format(outline=outline, text=subtitle)
-            summary_resp = call_qwen(summary_prompt)
+            summary_resp = call_gemini(summary_prompt)
             if not summary_resp:
                 logger.warning(f"第 {idx} 行摘要生成调用 Qwen 失败，跳过")
                 continue

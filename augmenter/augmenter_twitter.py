@@ -12,7 +12,7 @@ from config.prompt.twitter_score import TWITTER_SCORE_PROMPT
 from config.prompt.twitter_concern import get_twitter_concern_prompt
 from config.prompt.twitter_title_summary import TWITTER_TITLE_SUMMARY_PROMPT
 from config.prompt.twitter_title_summary_check import TWITTER_TITLE_SUMMARY_CHECK_PROMPT
-from utils.llm import call_qwen
+from utils.llm import call_gemini
 from utils.logger import get_logger
 from utils.noise_manager import load_noise_ids, update_noise_ids
 
@@ -93,7 +93,7 @@ def remove_noise(df: pd.DataFrame) -> pd.DataFrame:
             full_prompt = TWITTER_NOISE_PROMPT + description
                         
             # 调用Qwen模型判断
-            response = call_qwen(full_prompt)
+            response = call_gemini(full_prompt)
             
             if not response:
                 logger.warning(f"第 {idx} 行调用Qwen失败，跳过")
@@ -192,7 +192,7 @@ def add_category(df: pd.DataFrame) -> pd.DataFrame:
             full_prompt = TWITTER_CATEGORY_PROMPT + description
                         
             # 调用Qwen模型分类
-            response = call_qwen(full_prompt)
+            response = call_gemini(full_prompt)
             
             if not response:
                 logger.warning(f"第 {idx} 行调用Qwen失败，分类设为空")
@@ -302,7 +302,7 @@ def add_score(df: pd.DataFrame) -> pd.DataFrame:
             full_prompt = TWITTER_SCORE_PROMPT + f"\n推文作者：{author}\n推文分类：{category}\n推文内容：{description}"
                         
             # 调用Qwen模型打分
-            response = call_qwen(full_prompt)
+            response = call_gemini(full_prompt)
             
             if not response:
                 logger.warning(f"第 {idx} 行调用Qwen失败，跳过打分")
@@ -413,7 +413,7 @@ def add_concern(df: pd.DataFrame) -> pd.DataFrame:
             full_prompt = concern_prompt + description
                         
             # 调用Qwen模型判断
-            response = call_qwen(full_prompt)
+            response = call_gemini(full_prompt)
             
             if not response:
                 logger.warning(f"第 {idx} 行调用Qwen失败，concern设为'无'")
@@ -482,7 +482,7 @@ def _check_title_summary(author: str, description: str, category: str, title_cn:
         check_prompt = check_prompt.replace(target_str, replace_str)
 
     # 调用模型并解析结果
-    response = call_qwen(check_prompt)
+    response = call_gemini(check_prompt)
     if not response:
         logger.warning("校验调用Qwen失败")
         return False, "校验失败"
@@ -544,7 +544,7 @@ def add_title_summary(df: pd.DataFrame) -> pd.DataFrame:
                     full_prompt = base_prompt
 
                 # 调用模型生成
-                resp = call_qwen(full_prompt)
+                resp = call_gemini(full_prompt)
                 if not resp:
                     logger.warning(f"第 {idx} 行第 {round_num} 轮调用失败")
                     continue

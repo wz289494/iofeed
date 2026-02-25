@@ -2,6 +2,8 @@
 arXiv核心处理流程
 串联爬取、解析、增强、校验、保存等步骤
 """
+import json
+from pathlib import Path
 import time
 import pandas as pd
 
@@ -22,24 +24,6 @@ from utils.logger import get_logger
 
 # 初始化日志记录器
 logger = get_logger('arxiv_core')
-
-# arXiv分类列表
-ARXIV_CATEGORIES = [
-    "cs.SE",
-    "cs.DC",
-    "cs.LG",
-    "cs.DB",
-    "cs.CL",
-    "cs.PL",
-    "cs.AI",
-    "cs.MA",
-    "cs.IR",
-    "cs.OS",
-    "cs.CV",
-    "cs.HC",
-    "cs.CY",
-    "cs.CR",
-]
 
 
 def run_arxiv_core() -> bool:
@@ -64,17 +48,33 @@ def run_arxiv_core() -> bool:
             return False
         logger.info("arXiv数据库检验成功")
         
-        # 步骤2: 轮流爬取各个领域分类
+        # 步骤2: 读取分类列表
+        category_file = Path(__file__).parent.parent / 'config' / 'arxiv_account.json'
+
+        if not category_file.exists():
+            logger.error(f"步骤2失败: 分类配置文件不存在: {category_file}")
+            return False
+
+        with open(category_file, 'r', encoding='utf-8') as f:
+            categories = json.load(f)
+
+        if not categories:
+            logger.warning("步骤2失败: 分类列表为空")
+            return False
+
+        logger.info(f"读取分类列表成功: 共计 {len(categories)} 个分类")
+
+        # 步骤3: 轮流爬取各个领域分类
         all_dataframes = []
-        
+
         # 重试配置
         max_retries = 3  # 最大重试次数
         retry_delay = 3  # 重试间隔（秒）
         category_interval = 1  # 分类之间间隔 1 秒
-        
-        for idx, category in enumerate(ARXIV_CATEGORIES, 1):
+
+        for idx, category in enumerate(categories, 1):
             try:
-                logger.info(f"  正在爬取第 {idx}/{len(ARXIV_CATEGORIES)} 个分类: {category}")
+                logger.info(f"  正在爬取第 {idx}/{len(categories)} 个分类: {category}")
                 
                 df = None
                 retry_count = 0
@@ -115,7 +115,7 @@ def run_arxiv_core() -> bool:
                             logger.warning(f"  分类 {category} 爬取失败，已重试 {max_retries} 次仍失败")
                 
                 # 间隔1秒（分类之间的间隔）
-                if idx < len(ARXIV_CATEGORIES):
+                if idx < len(categories):
                     time.sleep(category_interval)
                     
             except Exception as e:
