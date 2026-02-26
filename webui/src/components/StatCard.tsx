@@ -7,9 +7,11 @@ interface StatCardProps {
   color: string;
   onClick?: () => void;
   isActive?: boolean;
+  /** 为 true 时不显示数字（如 Discussion 热点） */
+  hideCount?: boolean;
 }
 
-export function StatCard({ title, count, icon: Icon, color, onClick, isActive }: StatCardProps) {
+export function StatCard({ title, count, icon: Icon, color, onClick, isActive, hideCount }: StatCardProps) {
   return (
     <button
       onClick={onClick}
@@ -23,7 +25,7 @@ export function StatCard({ title, count, icon: Icon, color, onClick, isActive }:
       <div className="flex items-center justify-between">
         <div>
           <p className="text-sm font-medium text-muted-foreground">{title}</p>
-          <p className="text-3xl font-bold mt-2">{count}</p>
+          {!hideCount && <p className="text-3xl font-bold mt-2">{count}</p>}
         </div>
         <div 
           className="p-3 rounded-lg"

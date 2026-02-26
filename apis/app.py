@@ -4,8 +4,8 @@ FastAPI应用入口
 """
 import sys
 import platform
-from fastapi import FastAPI, Query, Request, status
-from fastapi.responses import JSONResponse
+from fastapi import FastAPI, Query, Request, status, Body
+from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.base import BaseHTTPMiddleware
 from typing import Optional
@@ -21,6 +21,7 @@ from apis.api_ops import (
     query_youtube_summary_by_date,
     query_arxiv_summary_by_date
 )
+from apis.discussion_analyze import stream_analyze
 from config.settings import production_frontend_url, api_signature_secret
 from utils.logger import get_logger
 from utils.rate_limit import check_rate_limit, get_client_ip
@@ -141,7 +142,7 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=cors_origins,
     allow_credentials=True,
-    allow_methods=["GET", "OPTIONS"],  # 明确允许GET和OPTIONS方法
+    allow_methods=["GET", "OPTIONS", "POST"],  # 明确允许GET、OPTIONS、POST
     allow_headers=["Content-Type", "X-Timestamp", "X-Signature"],  # 明确允许自定义请求头
 )
 
@@ -382,4 +383,34 @@ async def get_home_summaries_api():
                     "arxiv": None
                 }
             }
+        )
+
+
+@app.post("/discussion/analyze")
+async def discussion_analyze_api(body: dict = Body(..., embed=False)):
+    """
+    Discussion 热点分析：根据前端输入的搜索词，拉取 Twitter 数据并交 LLM 分析。
+    请求体: { "query": "搜索词" }
+    响应: 流式 NDJSON，每行一个 JSON：{ "stage": "collecting" | "analyzing" | "result" | "error", "text"?, "msg"? }
+    """
+    query = (body or {}).get("query") or ""
+    query = query.strip()
+    if not query:
+        return JSONResponse(
+            status_code=400,
+            content={"code": 400, "msg": "缺少 query 或为空", "data": None},
+        )
+    try:
+        return StreamingResponse(
+            stream_analyze(query),
+            media_type="application/x-ndjson",
+            headers={"Cache-Control": "no-store"},
+        )
+    except Exception as e:
+        logger.error(f"discussion/analyze 失败: {str(e)}")
+        import traceback
+        logger.error(traceback.format_exc())
+        return JSONResponse(
+            status_code=500,
+            content={"code": 500, "msg": str(e), "data": None},
         )

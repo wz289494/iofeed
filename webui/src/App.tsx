@@ -3,18 +3,20 @@ import { Twitter, Youtube, FileText, LayoutGrid, Newspaper, Search, MessageSquar
 import { TwitterCard } from '@/components/TwitterCard';
 import { YouTubeCard } from '@/components/YouTubeCard';
 import { ArxivCard } from '@/components/ArxivCard';
-import { RedditCard } from '@/components/RedditCard';
 import { StatCard } from '@/components/StatCard';
 import { SearchBar } from '@/components/SearchBar';
 import { DateSelect } from '@/components/DateSelect';
 import { DetailDialog } from '@/components/DetailDialog';
 import { SummaryDialog } from '@/components/SummaryDialog';
 import { CategoryFilter } from '@/components/CategoryFilter';
-import { getHomeData, getDataByDate, getSummaryByDate, getHomeSummaries, type NewsData, type TwitterItem, type YouTubeItem, type ArxivItem, type RedditItem } from '@/services/api';
+import { getHomeData, getDataByDate, getSummaryByDate, getHomeSummaries, streamDiscussionAnalyze, type NewsData, type TwitterItem, type YouTubeItem, type ArxivItem, type RedditItem } from '@/services/api';
 import { TWITTER_CATEGORIES, ARXIV_CATEGORIES, mapArxivCategory, TWITTER_CATEGORY_COLORS, ARXIV_CATEGORY_COLORS } from '@/utils/constants';
 import { Separator } from '@/components/ui/separator';
 import { Button } from '@/components/ui/button';
-import { BookOpen, ChevronDown } from 'lucide-react';
+import { Input } from '@/components/ui/input';
+import ReactMarkdown from 'react-markdown';
+import rehypeRaw from 'rehype-raw';
+import { BookOpen, ChevronDown, Copy, Loader2 } from 'lucide-react';
 import { format } from 'date-fns';
 
 type SourceType = 'all' | 'twitter' | 'youtube' | 'arxiv' | 'reddit';
@@ -53,6 +55,11 @@ function App() {
     isLoading: false,
     date: ''
   });
+  // Discussion 热点：输入、阶段、结果
+  const [discussionInput, setDiscussionInput] = useState('');
+  const [discussionStage, setDiscussionStage] = useState<'idle' | 'collecting' | 'analyzing' | 'done' | 'error'>('idle');
+  const [discussionResult, setDiscussionResult] = useState('');
+  const [discussionError, setDiscussionError] = useState('');
 
   // 从 URL 路径解析日期（格式：/260204 -> 2026-02-04）
   const parseDateFromPath = (path: string): Date | null => {
@@ -324,16 +331,6 @@ function App() {
       return [];
     }
   }, [newsData.youtube, filterItems]);
-  
-  const filteredReddit = useMemo(() => {
-    try {
-      if (!Array.isArray(newsData.reddit)) return [];
-      return filterItems(newsData.reddit);
-    } catch (error) {
-      console.error('过滤 Reddit 数据失败:', error);
-      return [];
-    }
-  }, [newsData.reddit, filterItems]);
 
   // 将Twitter分组数据扁平化为数组
   const flattenedTwitter = useMemo(() => {
@@ -472,6 +469,37 @@ function App() {
     }
   };
 
+  const handleDiscussionSubmit = async () => {
+    const q = discussionInput.trim();
+    if (!q) return;
+    setDiscussionError('');
+    setDiscussionResult('');
+    setDiscussionStage('collecting');
+    try {
+      const { text } = await streamDiscussionAnalyze(q, (stage) => {
+        setDiscussionStage(stage === 'result' ? 'done' : stage === 'error' ? 'error' : stage);
+      });
+      setDiscussionResult(text);
+      setDiscussionStage('done');
+    } catch (e) {
+      setDiscussionError(e instanceof Error ? e.message : '分析失败');
+      setDiscussionStage('error');
+    }
+  };
+
+  const handleCopyDiscussion = async () => {
+    if (!discussionResult) return;
+    try {
+      await navigator.clipboard.writeText(discussionResult);
+      // 可选用 toast，此处简单处理
+      const btn = document.querySelector('[data-discussion-copy]');
+      if (btn) (btn as HTMLButtonElement).textContent = '已复制';
+      setTimeout(() => { if (btn) (btn as HTMLButtonElement).textContent = '复制'; }, 1500);
+    } catch {
+      // ignore
+    }
+  };
+
   return (
     <div className="min-h-screen bg-background">
       {/* Header */}
@@ -552,6 +580,7 @@ function App() {
                   color={sourceColors.reddit}
                   onClick={() => setActiveSource('reddit')}
                   isActive={activeSource === 'reddit'}
+                  hideCount
                 />
               </div>
             </section>
@@ -709,47 +738,57 @@ function App() {
                 </section>
               )}
 
-              {/* Reddit - Discussion热点 */}
+              {/* Discussion热点：输入搜索词 → 拉取 Twitter → LLM 分析 */}
               {(activeSource === 'all' || activeSource === 'reddit') && (
                 <section>
-                  <div className="flex items-center justify-between mb-4">
-                    <div className="flex items-center gap-2">
-                      <MessageSquare className="w-5 h-5 text-[#ff4500]" />
-                      <h2 className="text-lg font-semibold">Discussion热点</h2>
-                      <span className="text-sm text-muted-foreground">({stats.reddit})</span>
-                    </div>
+                  <div className="flex items-center gap-2 mb-4">
+                    <MessageSquare className="w-5 h-5 text-[#ff4500]" />
+                    <h2 className="text-lg font-semibold">Discussion热点</h2>
+                  </div>
+                  <div className="space-y-3 mb-4">
+                    <Input
+                      placeholder="今天想了解什么？"
+                      value={discussionInput}
+                      onChange={(e) => setDiscussionInput(e.target.value)}
+                      onKeyDown={(e) => e.key === 'Enter' && handleDiscussionSubmit()}
+                      className="max-w-xl"
+                      disabled={discussionStage === 'collecting' || discussionStage === 'analyzing'}
+                    />
                     <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => handleSummaryClick('reddit')}
-                      className="flex items-center gap-2"
+                      onClick={handleDiscussionSubmit}
+                      disabled={!discussionInput.trim() || discussionStage === 'collecting' || discussionStage === 'analyzing'}
                     >
-                      <BookOpen className="w-4 h-4" />
-                      一键阅读
+                      {discussionStage === 'collecting' || discussionStage === 'analyzing' ? '分析中…' : '分析'}
                     </Button>
                   </div>
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                    {Array.isArray(filteredReddit) && filteredReddit.slice(0, displayCounts.reddit).map(item => {
-                      if (!item || !item.id) return null;
-                      return (
-                        <RedditCard 
-                          key={item.id} 
-                          item={item}
-                          onClick={() => handleCardClick('reddit', item)}
-                        />
-                      );
-                    })}
-                  </div>
-                  {Array.isArray(filteredReddit) && filteredReddit.length > displayCounts.reddit && (
-                    <div className="flex justify-center mt-4">
-                      <Button
-                        variant="outline"
-                        onClick={() => handleLoadMore('reddit')}
-                        className="flex items-center gap-2"
-                      >
-                        <ChevronDown className="w-4 h-4" />
-                        查看更多 ({filteredReddit.length - displayCounts.reddit} 条)
-                      </Button>
+                  {(discussionStage === 'collecting' || discussionStage === 'analyzing') && (
+                    <div className="flex items-center gap-2 py-4 text-muted-foreground">
+                      <Loader2 className="w-5 h-5 animate-spin shrink-0" />
+                      <span>正在收集数据，进行分析…</span>
+                    </div>
+                  )}
+                  {discussionError && (
+                    <p className="text-sm text-destructive py-2">{discussionError}</p>
+                  )}
+                  {discussionStage === 'done' && discussionResult && (
+                    <div className="rounded-lg border bg-card p-4 space-y-2">
+                      <div className="flex justify-end">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={handleCopyDiscussion}
+                          data-discussion-copy
+                          className="gap-2"
+                        >
+                          <Copy className="w-4 h-4" />
+                          复制
+                        </Button>
+                      </div>
+                      <div className="prose prose-sm max-w-none dark:prose-invert text-foreground">
+                        <ReactMarkdown rehypePlugins={[rehypeRaw]}>
+                          {discussionResult}
+                        </ReactMarkdown>
+                      </div>
                     </div>
                   )}
                 </section>

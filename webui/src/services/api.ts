@@ -254,3 +254,55 @@ export async function getSummaryByDate(date: string): Promise<SummaryData> {
     };
   }
 }
+
+/** Discussion 热点分析流式响应阶段 */
+export type DiscussionStage = 'collecting' | 'analyzing' | 'result' | 'error';
+
+/**
+ * 调用 Discussion 热点分析接口（流式），按阶段回调并返回最终文本
+ */
+export async function streamDiscussionAnalyze(
+  query: string,
+  onStage?: (stage: DiscussionStage) => void
+): Promise<{ text: string }> {
+  const signatureHeaders = generateSignatureHeaders();
+  const response = await fetch(`${API_BASE_URL}/discussion/analyze`, {
+    method: 'POST',
+    headers: {
+      ...signatureHeaders,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ query: query.trim() }),
+  });
+  if (!response.ok) {
+    const err = await response.json().catch(() => ({}));
+    throw new Error((err as { msg?: string }).msg || `请求失败: ${response.status}`);
+  }
+  const reader = response.body?.getReader();
+  if (!reader) throw new Error('无响应流');
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let resultText = '';
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const lines = buffer.split('\n');
+    buffer = lines.pop() ?? '';
+    for (const line of lines) {
+      const trimmed = line.trim();
+      if (!trimmed) continue;
+      try {
+        const data = JSON.parse(trimmed) as { stage: DiscussionStage; text?: string; msg?: string };
+        onStage?.(data.stage);
+        if (data.stage === 'result' && data.text != null) resultText = data.text;
+        if (data.stage === 'error') throw new Error(data.msg || '分析失败');
+      } catch (e) {
+        if (e instanceof SyntaxError) continue;
+        throw e;
+      }
+    }
+  }
+  if (!resultText) throw new Error('未返回分析结果');
+  return { text: resultText };
+}
