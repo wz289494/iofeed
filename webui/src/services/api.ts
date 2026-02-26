@@ -185,6 +185,41 @@ export interface SummaryData {
 }
 
 /**
+ * 获取首页总结数据（基于今日+昨日数据，从Redis缓存获取）
+ */
+export async function getHomeSummaries(): Promise<SummaryData> {
+  try {
+    // 生成签名头
+    const signatureHeaders = generateSignatureHeaders();
+    
+    const response = await fetch(`${API_BASE_URL}/home/summaries`, {
+      headers: {
+        ...signatureHeaders,
+        'Content-Type': 'application/json',
+      },
+    });
+    if (!response.ok) {
+      throw new Error(`HTTP error! status: ${response.status}`);
+    }
+    const data: ApiResponse<SummaryData> = await response.json();
+    console.log('首页总结 API响应数据:', data);
+    
+    if (data.code === 200) {
+      return data.data;
+    }
+    throw new Error(data.msg || '获取首页总结失败');
+  } catch (error) {
+    console.error('获取首页总结数据失败:', error);
+    return {
+      twitter: null,
+      youtube: null,
+      arxiv: null,
+      reddit: null
+    };
+  }
+}
+
+/**
  * 根据日期获取summary数据
  * @param date 日期字符串，格式为MMDD（如0126）或YYYY-MM-DD（如2026-01-26）
  */

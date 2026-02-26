@@ -12,6 +12,7 @@ from typing import Optional
 
 from apis.api_ops import (
     get_home_data,
+    get_home_summaries,
     query_twitter_data_by_date,
     query_youtube_data_by_date,
     query_arxiv_data_by_date,
@@ -331,6 +332,43 @@ async def get_summary(date: str = Query(..., description="日期，格式为MMDD
         
     except Exception as e:
         logger.error(f"查询summary失败: {str(e)}")
+        import traceback
+        logger.error(traceback.format_exc())
+        return JSONResponse(
+            status_code=500,
+            content={
+                "code": 500,
+                "msg": f"服务器错误: {str(e)}",
+                "data": {
+                    "twitter": None,
+                    "youtube": None,
+                    "arxiv": None
+                }
+            }
+        )
+
+
+@app.get("/home/summaries")
+async def get_home_summaries_api():
+    """
+    获取首页总结数据（用于一键阅读功能）
+    优先从Redis获取，如果Redis查询不到则生成
+    
+    Returns:
+        JSON: 包含twitter、youtube、arxiv总结的JSON响应
+    """
+    try:
+        summaries = get_home_summaries()
+        logger.info(f"获取首页总结数据成功")
+        
+        return JSONResponse(content={
+            "code": 200,
+            "msg": "success",
+            "data": summaries
+        })
+            
+    except Exception as e:
+        logger.error(f"获取首页总结数据失败: {str(e)}")
         import traceback
         logger.error(traceback.format_exc())
         return JSONResponse(

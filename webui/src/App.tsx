@@ -10,7 +10,7 @@ import { DateSelect } from '@/components/DateSelect';
 import { DetailDialog } from '@/components/DetailDialog';
 import { SummaryDialog } from '@/components/SummaryDialog';
 import { CategoryFilter } from '@/components/CategoryFilter';
-import { getHomeData, getDataByDate, getSummaryByDate, type NewsData, type TwitterItem, type YouTubeItem, type ArxivItem, type RedditItem } from '@/services/api';
+import { getHomeData, getDataByDate, getSummaryByDate, getHomeSummaries, type NewsData, type TwitterItem, type YouTubeItem, type ArxivItem, type RedditItem } from '@/services/api';
 import { TWITTER_CATEGORIES, ARXIV_CATEGORIES, mapArxivCategory, TWITTER_CATEGORY_COLORS, ARXIV_CATEGORY_COLORS } from '@/utils/constants';
 import { Separator } from '@/components/ui/separator';
 import { Button } from '@/components/ui/button';
@@ -425,19 +425,14 @@ function App() {
   };
 
   const handleSummaryClick = async (type: 'twitter' | 'youtube' | 'arxiv' | 'reddit') => {
-    // 确定日期：如果有选择的日期，使用选择的日期；否则使用昨天（因为 summary 是昨天的总结）
-    let dateStr: string;
+    // 确定日期和显示文本
     let displayDate: string;
     if (selectedDate) {
-      // 使用选择的日期，转换为 MMDD 格式
-      dateStr = format(selectedDate, 'MMdd');
+      // 使用选择的日期
       displayDate = format(selectedDate, 'yyyy-MM-dd');
     } else {
-      // 使用昨天的日期（因为 summary 是昨天的总结）
-      const yesterday = new Date();
-      yesterday.setDate(yesterday.getDate() - 1);
-      dateStr = format(yesterday, 'MMdd');
-      displayDate = format(yesterday, 'yyyy-MM-dd');
+      // 首页：显示"今日+昨日"
+      displayDate = '今日+昨日';
     }
 
     // 打开对话框并开始加载
@@ -450,7 +445,16 @@ function App() {
     });
 
     try {
-      const summaryData = await getSummaryByDate(dateStr);
+      let summaryData;
+      if (selectedDate) {
+        // 有选择日期：使用指定日期的总结
+        const dateStr = format(selectedDate, 'MMdd');
+        summaryData = await getSummaryByDate(dateStr);
+      } else {
+        // 首页：使用首页总结（基于今日+昨日数据）
+        summaryData = await getHomeSummaries();
+      }
+      
       const summary = summaryData[type as keyof typeof summaryData] || null;
       
       setSummaryDialog(prev => ({
@@ -479,7 +483,7 @@ function App() {
                 <Newspaper className="w-6 h-6 text-primary" />
               </div>
               <div>
-                <h1 className="text-xl font-bold">IOFeed</h1>
+                <h1 className="text-xl font-bold">AI Daily Brief</h1>
                 <p className="text-xs text-muted-foreground">汇集 Twitter、YouTube、arXiv、Reddit 最新动态</p>
               </div>
             </div>
@@ -518,7 +522,7 @@ function App() {
                   isActive={activeSource === 'all'}
                 />
                 <StatCard
-                  title="Breaking News"
+                  title="Twitter资讯"
                   count={stats.twitter}
                   icon={Twitter}
                   color={sourceColors.twitter}
@@ -526,7 +530,7 @@ function App() {
                   isActive={activeSource === 'twitter'}
                 />
                 <StatCard
-                  title="Cutting-edge Interviews"
+                  title="YouTube访谈"
                   count={stats.youtube}
                   icon={Youtube}
                   color={sourceColors.youtube}
@@ -534,7 +538,7 @@ function App() {
                   isActive={activeSource === 'youtube'}
                 />
                 <StatCard
-                  title="Paper Report"
+                  title="arXiv论文"
                   count={stats.arxiv}
                   icon={FileText}
                   color={sourceColors.arxiv}
@@ -542,7 +546,7 @@ function App() {
                   isActive={activeSource === 'arxiv'}
                 />
                 <StatCard
-                  title="Hot Discussion"
+                  title="Discussion热点"
                   count={stats.reddit}
                   icon={MessageSquare}
                   color={sourceColors.reddit}
@@ -556,26 +560,24 @@ function App() {
 
             {/* Content */}
             <div className="space-y-8">
-              {/* Twitter - Breaking News */}
+              {/* Twitter - Twitter资讯 */}
               {(activeSource === 'all' || activeSource === 'twitter') && (
                 <section>
                   <div className="flex items-center justify-between mb-4">
                     <div className="flex items-center gap-2">
                       <Twitter className="w-5 h-5 text-[#1da1f2]" />
-                      <h2 className="text-lg font-semibold">Breaking News</h2>
+                      <h2 className="text-lg font-semibold">Twitter资讯</h2>
                       <span className="text-sm text-muted-foreground">({stats.twitter})</span>
                     </div>
-                    {selectedDate && (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => handleSummaryClick('twitter')}
-                        className="flex items-center gap-2"
-                      >
-                        <BookOpen className="w-4 h-4" />
-                        一键阅读
-                      </Button>
-                    )}
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => handleSummaryClick('twitter')}
+                      className="flex items-center gap-2"
+                    >
+                      <BookOpen className="w-4 h-4" />
+                      一键阅读
+                    </Button>
                   </div>
                   {availableTwitterCategories.length > 0 && (
                     <CategoryFilter
@@ -611,26 +613,24 @@ function App() {
                 </section>
               )}
 
-              {/* YouTube - Cutting-edge Interviews */}
+              {/* YouTube - YouTube访谈 */}
               {(activeSource === 'all' || activeSource === 'youtube') && (
                 <section>
                   <div className="flex items-center justify-between mb-4">
                     <div className="flex items-center gap-2">
                       <Youtube className="w-5 h-5 text-red-500" />
-                      <h2 className="text-lg font-semibold">Cutting-edge Interviews</h2>
+                      <h2 className="text-lg font-semibold">YouTube访谈</h2>
                       <span className="text-sm text-muted-foreground">({stats.youtube})</span>
                     </div>
-                    {selectedDate && (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => handleSummaryClick('youtube')}
-                        className="flex items-center gap-2"
-                      >
-                        <BookOpen className="w-4 h-4" />
-                        一键阅读
-                      </Button>
-                    )}
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => handleSummaryClick('youtube')}
+                      className="flex items-center gap-2"
+                    >
+                      <BookOpen className="w-4 h-4" />
+                      一键阅读
+                    </Button>
                   </div>
                   <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                     {filteredYoutube.slice(0, displayCounts.youtube).map(item => (
@@ -656,26 +656,24 @@ function App() {
                 </section>
               )}
 
-              {/* arXiv - Paper Report */}
+              {/* arXiv - arXiv论文 */}
               {(activeSource === 'all' || activeSource === 'arxiv') && (
                 <section>
                   <div className="flex items-center justify-between mb-4">
                     <div className="flex items-center gap-2">
                       <FileText className="w-5 h-5 text-orange-500" />
-                      <h2 className="text-lg font-semibold">Paper Report</h2>
+                      <h2 className="text-lg font-semibold">arXiv论文</h2>
                       <span className="text-sm text-muted-foreground">({stats.arxiv})</span>
                     </div>
-                    {selectedDate && (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => handleSummaryClick('arxiv')}
-                        className="flex items-center gap-2"
-                      >
-                        <BookOpen className="w-4 h-4" />
-                        一键阅读
-                      </Button>
-                    )}
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => handleSummaryClick('arxiv')}
+                      className="flex items-center gap-2"
+                    >
+                      <BookOpen className="w-4 h-4" />
+                      一键阅读
+                    </Button>
                   </div>
                   {availableArxivCategories.length > 0 && (
                     <CategoryFilter
@@ -711,26 +709,24 @@ function App() {
                 </section>
               )}
 
-              {/* Reddit - Hot Discussion */}
+              {/* Reddit - Discussion热点 */}
               {(activeSource === 'all' || activeSource === 'reddit') && (
                 <section>
                   <div className="flex items-center justify-between mb-4">
                     <div className="flex items-center gap-2">
                       <MessageSquare className="w-5 h-5 text-[#ff4500]" />
-                      <h2 className="text-lg font-semibold">Hot Discussion</h2>
+                      <h2 className="text-lg font-semibold">Discussion热点</h2>
                       <span className="text-sm text-muted-foreground">({stats.reddit})</span>
                     </div>
-                    {selectedDate && (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => handleSummaryClick('reddit')}
-                        className="flex items-center gap-2"
-                      >
-                        <BookOpen className="w-4 h-4" />
-                        一键阅读
-                      </Button>
-                    )}
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => handleSummaryClick('reddit')}
+                      className="flex items-center gap-2"
+                    >
+                      <BookOpen className="w-4 h-4" />
+                      一键阅读
+                    </Button>
                   </div>
                   <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                     {Array.isArray(filteredReddit) && filteredReddit.slice(0, displayCounts.reddit).map(item => {
@@ -779,12 +775,9 @@ function App() {
       <footer className="border-t bg-card mt-16">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
           <div className="flex flex-col sm:flex-row items-center justify-between gap-3 text-sm text-muted-foreground">
-            <p>IOFeed · Information is all you need</p>
+            <p>AI Daily Brief · Information is all you need</p>
             <p>数据来源: Twitter / YouTube / arXiv / Reddit</p>
             <p>如果您有更多的建议，欢迎发送邮件到 <a href="mailto:2894949117@qq.com" className="text-primary hover:underline">2894949117@qq.com</a></p>
-          </div>
-          <div className="mt-4 text-center text-xs text-muted-foreground">
-            <p>京ICP备2024059504号</p>
           </div>
         </div>
       </footer>

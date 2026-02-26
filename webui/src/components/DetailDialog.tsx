@@ -3,6 +3,7 @@ import { ExternalLink, Calendar, User, Download } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import ReactMarkdown from 'react-markdown';
+import rehypeRaw from 'rehype-raw';
 import type { TwitterItem, YouTubeItem, ArxivItem, RedditItem } from '@/services/api';
 
 interface DetailDialogProps {
@@ -57,13 +58,13 @@ export function DetailDialog({ open, onOpenChange, type, item }: DetailDialogPro
 
     return (
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="max-w-6xl max-h-[90vh]">
+        <DialogContent className="w-[90vw] max-w-7xl max-h-[95vh] p-8">
           <DialogHeader>
             <DialogTitle className="text-xl font-bold pr-8">
               {twitterItem.title_cn || '无标题'}
             </DialogTitle>
           </DialogHeader>
-          <ScrollArea className="max-h-[calc(90vh-200px)] pr-4">
+          <ScrollArea className="max-h-[calc(95vh-200px)] pr-4">
             <div className="space-y-4">
               {twitterItem.summary_cn && (
                 <div>
@@ -112,19 +113,19 @@ export function DetailDialog({ open, onOpenChange, type, item }: DetailDialogPro
 
     return (
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="w-[98vw] max-w-[98vw] max-h-[90vh]">
+        <DialogContent className="w-[92vw] max-w-[92vw] max-h-[95vh] p-8">
           <DialogHeader>
             <DialogTitle className="text-xl font-bold pr-8">
               {youtubeItem.title_cn || '无标题'}
             </DialogTitle>
           </DialogHeader>
-          <ScrollArea className="max-h-[calc(90vh-200px)] pr-4">
+          <ScrollArea className="max-h-[calc(95vh-200px)] pr-4">
             <div className="space-y-4">
               {youtubeItem.summary && (
                 <div>
                   <h3 className="text-sm font-semibold mb-2 text-muted-foreground">摘要</h3>
-                  <div className="prose prose-sm max-w-none text-base">
-                    <ReactMarkdown>{youtubeItem.summary}</ReactMarkdown>
+                  <div className="prose prose-base max-w-none dark:prose-invert">
+                    <ReactMarkdown rehypePlugins={[rehypeRaw]}>{youtubeItem.summary}</ReactMarkdown>
                   </div>
                 </div>
               )}
@@ -164,18 +165,18 @@ export function DetailDialog({ open, onOpenChange, type, item }: DetailDialogPro
 
     return (
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="max-w-6xl max-h-[90vh]">
+        <DialogContent className="w-[88vw] max-w-7xl max-h-[95vh] p-8">
           <DialogHeader>
             <DialogTitle className="text-xl font-bold pr-8">
               {arxivItem.title_cn || '无标题'}
             </DialogTitle>
           </DialogHeader>
-          <ScrollArea className="max-h-[calc(90vh-200px)] pr-4">
+          <ScrollArea className="max-h-[calc(95vh-200px)] pr-4">
             <div className="space-y-4">
               {arxivItem.description_cn && (
                 <div>
                   <h3 className="text-sm font-semibold mb-2 text-muted-foreground">摘要</h3>
-                  <p className="text-sm leading-relaxed whitespace-pre-wrap">{arxivItem.description_cn}</p>
+                  <p className="text-base leading-relaxed whitespace-pre-wrap">{arxivItem.description_cn}</p>
                 </div>
               )}
               

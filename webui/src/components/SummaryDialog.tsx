@@ -2,6 +2,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { ScrollArea } from '@/components/ui/scroll-area';
 import ReactMarkdown from 'react-markdown';
 import { Loader2 } from 'lucide-react';
+import rehypeRaw from 'rehype-raw';
 
 interface SummaryDialogProps {
   open: boolean;
@@ -13,10 +14,10 @@ interface SummaryDialogProps {
 }
 
 const typeLabels = {
-  twitter: 'Breaking News 日度总结',
-  youtube: 'Cutting-edge Interviews 黄金观点',
-  arxiv: 'Paper Report 分类总结',
-  reddit: 'Hot Discussion 日度总结'
+  twitter: 'Twitter资讯 日度总结',
+  youtube: 'YouTube访谈 黄金观点',
+  arxiv: 'arXiv论文 分类总结',
+  reddit: 'Discussion热点 日度总结'
 };
 
 export function SummaryDialog({ 
@@ -44,7 +45,7 @@ export function SummaryDialog({
             </div>
           ) : summary ? (
             <div className="prose prose-sm max-w-none dark:prose-invert">
-              <ReactMarkdown>{summary}</ReactMarkdown>
+              <ReactMarkdown rehypePlugins={[rehypeRaw]}>{summary}</ReactMarkdown>
             </div>
           ) : (
             <div className="text-center py-16">

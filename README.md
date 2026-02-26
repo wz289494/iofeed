@@ -614,85 +614,298 @@ npm audit fix
 
 参考 [快速开始](#-快速开始) 章节。
 
-### 生产环境部署
+### 🌐 云服务器部署（推荐）
 
-#### 1. 服务器准备
+本部分详细介绍如何在云服务器（阿里云、腾讯云、AWS 等）上部署 IOFeed。
 
-**系统要求**：
-- Ubuntu 20.04+ / CentOS 7+ / Debian 10+
-- 至少 2GB RAM
-- 至少 20GB 磁盘空间
+#### 1. 云服务器准备
+
+**服务器配置推荐**：
+- **CPU**: 2 核及以上
+- **内存**: 4GB 及以上（推荐 8GB）
+- **磁盘**: 40GB 及以上 SSD
+- **带宽**: 3Mbps 及以上
+- **操作系统**: Ubuntu 22.04 LTS（推荐）或 Ubuntu 20.04 LTS / CentOS 7+ / Debian 11+
+
+**购买云服务器后，记录以下信息**：
+- 服务器公网 IP 地址
+- 服务器 root 密码或 SSH 密钥
+- 服务器所在区域
+
+#### 2. 安全组配置
+
+在云服务器控制台配置安全组，开放以下端口：
+
+| 端口 | 协议 | 说明 | 是否必需 |
+|------|------|------|---------|
+| 22 | TCP | SSH 远程连接 | ✅ 必需 |
+| 80 | TCP | HTTP 访问 | ✅ 必需 |
+| 443 | TCP | HTTPS 访问 | ✅ 必需（生产环境） |
+| 8002 | TCP | 后端 API（仅内网访问） | ⚠️ 建议仅允许内网或本地访问 |
+| 3306 | TCP | MySQL（仅内网访问） | ⚠️ 建议仅允许内网或本地访问 |
+| 6379 | TCP | Redis（仅内网访问） | ⚠️ 建议仅允许内网或本地访问 |
+
+**安全建议**：
+- 生产环境建议将 8002、3306、6379 端口仅开放给内网或特定 IP
+- 使用 SSH 密钥登录，禁用密码登录（更安全）
+- 定期更新系统和软件包
+
+#### 3. 域名解析（可选但推荐）
+
+如果已有域名，在域名服务商处添加 DNS 解析：
+
+```
+类型    主机记录    记录值
+A       @          <你的服务器公网IP>
+A       www        <你的服务器公网IP>
+```
+
+**示例**：
+- 域名：`iofeed.example.com`
+- 记录值：`123.45.67.89`（你的服务器 IP）
+
+#### 4. 连接服务器
+
+使用 SSH 连接到服务器：
+
+```bash
+# 使用密码登录
+ssh root@<你的服务器IP>
+
+# 或使用 SSH 密钥登录（更安全）
+ssh -i ~/.ssh/your_key.pem root@<你的服务器IP>
+```
+
+#### 5. 系统初始化
+
+**更新系统**：
+```bash
+# Ubuntu/Debian
+sudo apt update && sudo apt upgrade -y
+
+# CentOS
+sudo yum update -y
+```
+
+**创建非 root 用户（推荐）**：
+```bash
+# 创建用户
+sudo adduser iofeed
+sudo usermod -aG sudo iofeed
+
+# 切换到新用户
+su - iofeed
+```
 
 **安装基础软件**：
 ```bash
-# 更新系统
-sudo apt update && sudo apt upgrade -y
-
+# Ubuntu/Debian 系统
 # 安装 Python 3.10+
-sudo apt install python3.10 python3.10-venv python3-pip -y
+sudo apt install python3.10 python3.10-venv python3-pip python3-dev build-essential -y
 
 # 安装 Node.js 20+
 curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -
 sudo apt install -y nodejs
 
-# 安装 MySQL
+# 验证安装
+python3 --version  # 应显示 Python 3.10.x 或更高
+node --version      # 应显示 v20.x.x 或更高
+npm --version       # 应显示 10.x.x 或更高
+
+# 安装 MySQL 8.0
 sudo apt install mysql-server -y
+
+# 配置 MySQL（设置 root 密码）
 sudo mysql_secure_installation
+# 按提示操作：
+# - 设置 root 密码（记住这个密码，后续配置 .env 需要）
+# - 移除匿名用户：Y
+# - 禁止 root 远程登录：Y（生产环境推荐）
+# - 移除测试数据库：Y
+# - 重新加载权限表：Y
 
 # 安装 Redis
 sudo apt install redis-server -y
-sudo systemctl enable redis-server
-sudo systemctl start redis-server
 
-# 安装 Nginx（用于反向代理和静态文件服务）
+# 配置 Redis（可选：设置密码）
+sudo nano /etc/redis/redis.conf
+# 找到 # requirepass foobared，取消注释并修改为：
+# requirepass <你的Redis密码>
+# 保存后重启 Redis
+sudo systemctl restart redis-server
+sudo systemctl enable redis-server
+
+# 验证 Redis
+redis-cli ping
+# 如果设置了密码，使用：redis-cli -a <你的Redis密码> ping
+
+# 安装 Nginx
 sudo apt install nginx -y
+sudo systemctl enable nginx
+sudo systemctl start nginx
+
+# 验证 Nginx
+sudo systemctl status nginx
+# 浏览器访问 http://<你的服务器IP> 应看到 Nginx 欢迎页面
 ```
 
-#### 2. 项目部署
-
+**CentOS 系统**：
 ```bash
-# 克隆项目
-cd /opt
-sudo git clone <your-repo-url> iofeed
-sudo chown -R $USER:$USER iofeed
-cd iofeed
+# 安装 EPEL 仓库
+sudo yum install epel-release -y
 
+# 安装 Python 3.10+
+sudo yum install python3 python3-pip python3-devel gcc -y
+
+# 安装 Node.js 20+
+curl -fsSL https://rpm.nodesource.com/setup_20.x | sudo bash -
+sudo yum install -y nodejs
+
+# 安装 MySQL
+sudo yum install mysql-server -y
+sudo systemctl start mysqld
+sudo systemctl enable mysqld
+sudo mysql_secure_installation
+
+# 安装 Redis
+sudo yum install redis -y
+sudo systemctl start redis
+sudo systemctl enable redis
+
+# 安装 Nginx
+sudo yum install nginx -y
+sudo systemctl start nginx
+sudo systemctl enable nginx
+```
+
+#### 6. 项目部署
+
+**克隆项目**：
+```bash
+# 创建项目目录
+sudo mkdir -p /opt/iofeed
+sudo chown -R $USER:$USER /opt/iofeed
+
+# 克隆项目（替换为你的仓库地址）
+cd /opt
+git clone <your-repo-url> iofeed
+# 或直接上传项目文件到 /opt/iofeed
+
+cd iofeed
+```
+
+**配置 Python 环境**：
+```bash
 # 创建虚拟环境
 python3 -m venv venv
 source venv/bin/activate
 
+# 升级 pip
+pip install --upgrade pip
+
 # 安装依赖
 pip install -r requirements.txt
-pip install gunicorn
-
-# 配置环境变量
-cp .env.example .env
-nano .env  # 编辑配置文件
+pip install gunicorn  # 生产环境必需
 ```
 
-#### 3. 前端构建
+**配置环境变量**：
+```bash
+# 创建 .env 文件
+cp .env.example .env
+nano .env  # 或使用 vi .env
+```
+
+**重要配置项**（根据你的实际情况修改）：
+```env
+# 数据库配置（Linux环境）
+DB_PASSWORD_LINUX=<你的MySQL root密码>
+
+# 通义千问 API Key（必需）
+QWEN_API_KEY=<你的通义千问API密钥>
+
+# RSSHub 服务地址（如果使用自建RSSHub）
+RSSHUB_IP_TWITTER=http://<RSSHub服务器IP>:1200
+RSSHUB_IP_YOUTUBE=http://<RSSHub服务器IP>:1200
+
+# 生产环境前端地址（重要！）
+# 如果有域名：https://iofeed.example.com
+# 如果只有IP：http://<你的服务器IP>:5173
+PRODUCTION_FRONTEND_URL=https://iofeed.example.com
+
+# API签名密钥（生产环境必须修改为强随机字符串）
+API_SIGNATURE_SECRET=<生成一个32位以上的随机字符串>
+```
+
+**生成强随机密钥**：
+```bash
+# 方法1：使用 openssl
+openssl rand -hex 32
+
+# 方法2：使用 Python
+python3 -c "import secrets; print(secrets.token_hex(32))"
+```
+
+**初始化数据库**：
+```bash
+# 登录 MySQL
+mysql -u root -p
+
+# 在 MySQL 中执行
+CREATE DATABASE IF NOT EXISTS `twitter` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE DATABASE IF NOT EXISTS `youtube` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE DATABASE IF NOT EXISTS `arxiv` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+# 创建专用数据库用户（推荐，更安全）
+CREATE USER 'iofeed_user'@'localhost' IDENTIFIED BY '<强密码>';
+GRANT ALL PRIVILEGES ON twitter.* TO 'iofeed_user'@'localhost';
+GRANT ALL PRIVILEGES ON youtube.* TO 'iofeed_user'@'localhost';
+GRANT ALL PRIVILEGES ON arxiv.* TO 'iofeed_user'@'localhost';
+FLUSH PRIVILEGES;
+EXIT;
+
+# 如果使用专用用户，需要修改 .env 中的数据库配置
+# 在 config/database.py 中可能需要调整连接参数
+```
+
+#### 7. 前端构建
 
 ```bash
-cd webui
+cd /opt/iofeed/webui
+
+# 安装依赖
 npm install
+
+# 构建生产版本
 npm run build
-# 构建产物在 webui/dist 目录
+
+# 验证构建结果
+ls -la dist/
+# 应该看到 index.html 和其他静态文件
+
+# 设置正确的文件权限
+sudo chown -R www-data:www-data /opt/iofeed/webui/dist
 ```
 
-#### 4. Nginx 配置
+#### 8. Nginx 配置
 
-创建 `/etc/nginx/sites-available/iofeed`：
+**创建 Nginx 配置文件**：
+```bash
+sudo nano /etc/nginx/sites-available/iofeed
+```
+
+**配置文件内容**（根据你的域名修改）：
 
 ```nginx
-# 前端静态文件服务
+# HTTP 配置（临时，用于申请 SSL 证书）
 server {
     listen 80;
-    server_name your-domain.com;
+    server_name iofeed.example.com;  # 替换为你的域名，或使用服务器IP
     
     # 前端静态文件
     location / {
         root /opt/iofeed/webui/dist;
         try_files $uri $uri/ /index.html;
+        index index.html;
     }
     
     # 后端 API 代理
@@ -702,44 +915,88 @@ server {
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
+        
+        # WebSocket 支持（如果需要）
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        
+        # 超时设置
+        proxy_connect_timeout 60s;
+        proxy_send_timeout 60s;
+        proxy_read_timeout 60s;
     }
-}
-
-# HTTPS 配置（使用 Let's Encrypt）
-server {
-    listen 443 ssl http2;
-    server_name your-domain.com;
     
-    ssl_certificate /etc/letsencrypt/live/your-domain.com/fullchain.pem;
-    ssl_certificate_key /etc/letsencrypt/live/your-domain.com/privkey.pem;
-    
-    # SSL 配置（推荐）
-    ssl_protocols TLSv1.2 TLSv1.3;
-    ssl_ciphers HIGH:!aNULL:!MD5;
-    ssl_prefer_server_ciphers on;
-    
-    # 前端静态文件
-    location / {
+    # 静态资源缓存
+    location ~* \.(jpg|jpeg|png|gif|ico|css|js|svg|woff|woff2|ttf|eot)$ {
         root /opt/iofeed/webui/dist;
-        try_files $uri $uri/ /index.html;
-    }
-    
-    # 后端 API 代理
-    location /api {
-        proxy_pass http://127.0.0.1:8002;
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
+        expires 30d;
+        add_header Cache-Control "public, immutable";
     }
 }
 
-# HTTP 重定向到 HTTPS
-server {
-    listen 80;
-    server_name your-domain.com;
-    return 301 https://$server_name$request_uri;
-}
+# HTTPS 配置（生产环境推荐，需要先申请 SSL 证书）
+# 取消下面的注释并配置 SSL 证书后使用
+# server {
+#     listen 443 ssl http2;
+#     server_name iofeed.example.com;  # 替换为你的域名
+#     
+#     # SSL 证书路径（使用 Let's Encrypt）
+#     ssl_certificate /etc/letsencrypt/live/iofeed.example.com/fullchain.pem;
+#     ssl_certificate_key /etc/letsencrypt/live/iofeed.example.com/privkey.pem;
+#     
+#     # SSL 安全配置
+#     ssl_protocols TLSv1.2 TLSv1.3;
+#     ssl_ciphers 'ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384';
+#     ssl_prefer_server_ciphers on;
+#     ssl_session_cache shared:SSL:10m;
+#     ssl_session_timeout 10m;
+#     
+#     # 前端静态文件
+#     location / {
+#         root /opt/iofeed/webui/dist;
+#         try_files $uri $uri/ /index.html;
+#         index index.html;
+#     }
+#     
+#     # 后端 API 代理
+#     location /api {
+#         proxy_pass http://127.0.0.1:8002;
+#         proxy_set_header Host $host;
+#         proxy_set_header X-Real-IP $remote_addr;
+#         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+#         proxy_set_header X-Forwarded-Proto $scheme;
+#     }
+#     
+#     # 静态资源缓存
+#     location ~* \.(jpg|jpeg|png|gif|ico|css|js|svg|woff|woff2|ttf|eot)$ {
+#         root /opt/iofeed/webui/dist;
+#         expires 30d;
+#         add_header Cache-Control "public, immutable";
+#     }
+# }
+# 
+# # HTTP 重定向到 HTTPS
+# server {
+#     listen 80;
+#     server_name iofeed.example.com;
+#     return 301 https://$server_name$request_uri;
+# }
+```
+
+**启用配置**：
+```bash
+# 创建软链接
+sudo ln -s /etc/nginx/sites-available/iofeed /etc/nginx/sites-enabled/
+
+# 删除默认配置（可选）
+sudo rm /etc/nginx/sites-enabled/default
+
+# 测试配置
+sudo nginx -t
+
+# 如果测试通过，重载 Nginx
+sudo systemctl reload nginx
 ```
 
 启用配置：
@@ -749,27 +1006,70 @@ sudo nginx -t
 sudo systemctl reload nginx
 ```
 
-#### 5. SSL 证书配置（Let's Encrypt）
+#### 9. SSL 证书配置（Let's Encrypt，推荐）
 
+**前提条件**：
+- 已有域名并已解析到服务器 IP
+- 服务器 80 端口已开放
+- Nginx 已配置并运行
+
+**安装 Certbot**：
 ```bash
-# 安装 Certbot
+# Ubuntu/Debian
 sudo apt install certbot python3-certbot-nginx -y
 
-# 获取证书
-sudo certbot --nginx -d your-domain.com
+# CentOS
+sudo yum install certbot python3-certbot-nginx -y
+```
 
-# 自动续期（已自动配置）
+**申请 SSL 证书**：
+```bash
+# 替换为你的域名
+sudo certbot --nginx -d iofeed.example.com -d www.iofeed.example.com
+
+# 按提示操作：
+# - 输入邮箱地址（用于证书到期提醒）
+# - 同意服务条款：A
+# - 是否分享邮箱：Y 或 N
+# - 选择重定向 HTTP 到 HTTPS：2（推荐）
+```
+
+**验证证书**：
+```bash
+# 测试自动续期
+sudo certbot renew --dry-run
+
+# 查看证书信息
+sudo certbot certificates
+```
+
+**自动续期**（已自动配置，但可以手动测试）：
+```bash
+# Certbot 已自动配置定时任务，证书会在到期前自动续期
+# 可以手动测试续期功能
 sudo certbot renew --dry-run
 ```
 
-#### 6. Systemd 服务配置
+**更新 Nginx 配置**：
+申请证书后，Certbot 会自动更新 Nginx 配置。然后：
+1. 取消 `/etc/nginx/sites-available/iofeed` 中 HTTPS 配置的注释
+2. 更新 `PRODUCTION_FRONTEND_URL` 为 HTTPS 地址
+3. 重启 Nginx：`sudo systemctl reload nginx`
 
-创建 `/etc/systemd/system/iofeed.service`：
+#### 10. Systemd 服务配置
+
+**创建 API 服务文件**：
+```bash
+sudo nano /etc/systemd/system/iofeed.service
+```
+
+**服务配置内容**：
 
 ```ini
 [Unit]
 Description=IOFeed API Service
 After=network.target mysql.service redis.service
+Requires=mysql.service redis.service
 
 [Service]
 Type=notify
@@ -777,30 +1077,67 @@ User=www-data
 Group=www-data
 WorkingDirectory=/opt/iofeed
 Environment="PATH=/opt/iofeed/venv/bin"
-ExecStart=/opt/iofeed/venv/bin/gunicorn -w 4 -k uvicorn.workers.UvicornWorker apis.app:app --bind 127.0.0.1:8002
+# 加载 .env 文件中的环境变量
+EnvironmentFile=/opt/iofeed/.env
+# 启动命令（根据服务器性能调整 worker 数量）
+# -w 4 表示 4 个 worker 进程，可根据 CPU 核心数调整
+ExecStart=/opt/iofeed/venv/bin/gunicorn -w 4 -k uvicorn.workers.UvicornWorker apis.app:app --bind 127.0.0.1:8002 --timeout 120
 Restart=always
 RestartSec=10
+# 日志配置
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=iofeed
 
 [Install]
 WantedBy=multi-user.target
 ```
 
-启动服务：
+**启动服务**：
 ```bash
+# 重新加载 systemd 配置
 sudo systemctl daemon-reload
+
+# 设置开机自启
 sudo systemctl enable iofeed
+
+# 启动服务
 sudo systemctl start iofeed
+
+# 查看服务状态
 sudo systemctl status iofeed
+
+# 查看服务日志
+sudo journalctl -u iofeed -f
 ```
 
-#### 7. 定时任务配置
+**如果服务启动失败，检查**：
+```bash
+# 检查日志
+sudo journalctl -u iofeed -n 50
 
-创建 `/etc/systemd/system/iofeed-scheduler.service`：
+# 检查文件权限
+ls -la /opt/iofeed
+sudo chown -R www-data:www-data /opt/iofeed
+
+# 检查虚拟环境
+/opt/iofeed/venv/bin/python --version
+```
+
+#### 11. 定时任务配置（调度器）
+
+**创建调度器服务文件**：
+```bash
+sudo nano /etc/systemd/system/iofeed-scheduler.service
+```
+
+**服务配置内容**：
 
 ```ini
 [Unit]
 Description=IOFeed Scheduler Service
 After=network.target mysql.service redis.service
+Requires=mysql.service redis.service
 
 [Service]
 Type=simple
@@ -808,24 +1145,49 @@ User=www-data
 Group=www-data
 WorkingDirectory=/opt/iofeed
 Environment="PATH=/opt/iofeed/venv/bin"
-ExecStart=/opt/iofeed/venv/bin/python /opt/iofeed/jobs/scheduler.py
+# 加载 .env 文件中的环境变量
+EnvironmentFile=/opt/iofeed/.env
+# 注意：这里需要运行 main.py，因为它会启动调度器
+ExecStart=/opt/iofeed/venv/bin/python /opt/iofeed/main.py
 Restart=always
 RestartSec=10
+# 日志配置
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=iofeed-scheduler
 
 [Install]
 WantedBy=multi-user.target
 ```
 
-启动调度器：
+**启动调度器**：
 ```bash
+# 重新加载 systemd 配置
 sudo systemctl daemon-reload
+
+# 设置开机自启
 sudo systemctl enable iofeed-scheduler
+
+# 启动服务
 sudo systemctl start iofeed-scheduler
+
+# 查看服务状态
+sudo systemctl status iofeed-scheduler
+
+# 查看服务日志
+sudo journalctl -u iofeed-scheduler -f
 ```
 
-#### 8. 日志轮转配置
+**注意**：`main.py` 会同时启动 API 服务和调度器。如果使用 systemd 分别管理，需要修改 `main.py` 或创建单独的调度器脚本。
 
-创建 `/etc/logrotate.d/iofeed`：
+#### 12. 日志轮转配置
+
+**创建日志轮转配置**：
+```bash
+sudo nano /etc/logrotate.d/iofeed
+```
+
+**配置内容**：
 
 ```
 /opt/iofeed/logs/*.log {
@@ -842,6 +1204,115 @@ sudo systemctl start iofeed-scheduler
     endscript
 }
 ```
+
+**测试日志轮转**：
+```bash
+# 测试配置是否正确
+sudo logrotate -d /etc/logrotate.d/iofeed
+
+# 强制执行一次轮转（测试）
+sudo logrotate -f /etc/logrotate.d/iofeed
+```
+
+#### 13. 验证部署
+
+**检查所有服务状态**：
+```bash
+# 检查 API 服务
+sudo systemctl status iofeed
+
+# 检查调度器服务
+sudo systemctl status iofeed-scheduler
+
+# 检查 Nginx
+sudo systemctl status nginx
+
+# 检查 MySQL
+sudo systemctl status mysql
+
+# 检查 Redis
+sudo systemctl status redis-server  # Ubuntu/Debian
+# 或
+sudo systemctl status redis        # CentOS
+```
+
+**测试访问**：
+```bash
+# 测试后端 API（本地）
+curl http://localhost:8002/docs
+
+# 测试前端（通过 Nginx）
+curl http://localhost/
+# 或浏览器访问：http://<你的服务器IP> 或 https://iofeed.example.com
+```
+
+**常见问题排查**：
+```bash
+# 查看所有服务日志
+sudo journalctl -u iofeed -u iofeed-scheduler -u nginx --since "1 hour ago"
+
+# 检查端口占用
+sudo netstat -tlnp | grep -E '8002|80|443'
+
+# 检查文件权限
+ls -la /opt/iofeed
+ls -la /opt/iofeed/webui/dist
+```
+
+#### 14. 防火墙配置（如果使用 UFW）
+
+```bash
+# Ubuntu/Debian 使用 UFW
+sudo ufw allow 22/tcp    # SSH
+sudo ufw allow 80/tcp    # HTTP
+sudo ufw allow 443/tcp   # HTTPS
+sudo ufw enable
+
+# 查看防火墙状态
+sudo ufw status
+```
+
+#### 15. 性能优化建议
+
+**Gunicorn Worker 数量**：
+- 推荐：`(2 × CPU核心数) + 1`
+- 例如：4 核 CPU 使用 `-w 9`
+
+**修改 worker 数量**：
+```bash
+sudo nano /etc/systemd/system/iofeed.service
+# 修改 ExecStart 中的 -w 4 为合适的数量
+sudo systemctl daemon-reload
+sudo systemctl restart iofeed
+```
+
+**数据库优化**：
+```sql
+-- 在 MySQL 中执行
+-- 设置连接池大小
+SET GLOBAL max_connections = 200;
+
+-- 优化查询缓存（MySQL 8.0 已移除，但可以优化其他参数）
+```
+
+**Redis 优化**：
+```bash
+# 编辑 Redis 配置
+sudo nano /etc/redis/redis.conf
+
+# 设置最大内存（根据服务器内存调整）
+maxmemory 2gb
+maxmemory-policy allkeys-lru
+
+# 重启 Redis
+sudo systemctl restart redis-server
+```
+
+---
+
+### 生产环境部署（传统方式）
+
+如果不想使用 systemd 服务，也可以使用传统方式部署：
 
 ---
 

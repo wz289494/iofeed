@@ -16,6 +16,7 @@ logger = get_logger('api_ops')
 
 # Redis键名
 REDIS_KEY = 'home'
+REDIS_SUMMARY_KEY = 'home_summaries'
 
 
 def format_date_for_query(date_str: str) -> str:
@@ -652,7 +653,7 @@ def generate_home_data() -> Dict[str, Any]:
 
 def update_redis_home() -> bool:
     """
-    更新Redis中的home数据
+    更新Redis中的home数据，同时更新首页总结数据
     
     Returns:
         bool: 更新是否成功
@@ -668,6 +669,16 @@ def update_redis_home() -> bool:
             logger.info("Redis home数据更新成功")
         else:
             logger.error("Redis home数据更新失败")
+        
+        # 同时更新首页总结数据
+        try:
+            from summary.summary import generate_home_summaries
+            
+            summaries = generate_home_summaries()
+            redis_set(REDIS_SUMMARY_KEY, summaries, json_encode=True)
+            logger.info("Redis 首页总结数据更新成功")
+        except Exception as e:
+            logger.warning(f"更新Redis首页总结数据时发生错误（不影响主流程）: {str(e)}")
         
         return success
         
@@ -786,3 +797,30 @@ def query_arxiv_summary_by_date(date_str: str) -> Optional[str]:
         return None
     finally:
         db.close()
+
+
+def get_home_summaries() -> Dict[str, Optional[str]]:
+    """
+    获取首页总结数据（优先从Redis获取，如果Redis查询不到则生成）
+    
+    Returns:
+        Dict: 包含 twitter、youtube、arxiv 总结的字典
+    """
+    # 先尝试从Redis获取
+    summaries = redis_get(REDIS_SUMMARY_KEY, json_decode=True)
+    
+    if summaries:
+        logger.info("从Redis获取首页总结数据成功")
+        return summaries
+    else:
+        # Redis查询不到，生成新的总结
+        logger.info("Redis中无首页总结数据，生成新的总结")
+        from summary.summary import generate_home_summaries
+        
+        summaries = generate_home_summaries()
+        # 尝试保存到Redis（即使失败也返回数据）
+        try:
+            redis_set(REDIS_SUMMARY_KEY, summaries, json_encode=True)
+        except Exception:
+            pass
+        return summaries
