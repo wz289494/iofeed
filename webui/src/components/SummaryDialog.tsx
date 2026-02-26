@@ -44,8 +44,23 @@ export function SummaryDialog({
               <span className="ml-2 text-muted-foreground">加载中...</span>
             </div>
           ) : summary ? (
-            <div className="prose prose-sm max-w-none dark:prose-invert">
-              <ReactMarkdown rehypePlugins={[rehypeRaw]}>{summary}</ReactMarkdown>
+            <div 
+              className="prose prose-sm max-w-none dark:prose-invert"
+              style={{ whiteSpace: 'pre-wrap' }}
+            >
+              <ReactMarkdown 
+                rehypePlugins={[rehypeRaw]}
+                components={{
+                  // 确保 br 标签被正确渲染
+                  br: (props) => <br {...props} style={{ display: 'block', margin: '0.5em 0' }} />,
+                  // 确保 p 标签保留换行
+                  p: ({ children, ...props }) => (
+                    <p style={{ whiteSpace: 'pre-wrap', margin: '0.5em 0' }} {...props}>{children}</p>
+                  ),
+                }}
+              >
+                {summary}
+              </ReactMarkdown>
             </div>
           ) : (
             <div className="text-center py-16">
