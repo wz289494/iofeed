@@ -68,7 +68,7 @@ def run_youtube_core() -> bool:
 
         max_retries = 3
         retry_delay = 3
-        account_interval = 1  # 账号之间间隔 1 秒
+        account_interval = 2  # 账号之间爬取间隔（秒）
 
         for idx, account in enumerate(accounts, 1):
             try:

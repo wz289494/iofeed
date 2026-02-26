@@ -64,6 +64,7 @@ def run_twitter_core() -> bool:
         # 重试配置
         max_retries = 3  # 最大重试次数
         retry_delay = 3  # 重试间隔（秒）
+        account_interval = 1  # 账号之间爬取间隔（秒）
         
         for idx, (account_name, user_id) in enumerate(accounts.items(), 1):
             try:
@@ -107,9 +108,9 @@ def run_twitter_core() -> bool:
                         else:
                             logger.warning(f"  账号 {account_name} 爬取失败，已重试 {max_retries} 次仍失败")
                 
-                # 间隔2秒（账号之间的间隔）
+                # 账号之间的爬取间隔
                 if idx < len(accounts):
-                    time.sleep(2)
+                    time.sleep(account_interval)
                     
             except Exception as e:
                 logger.error(f"  处理账号 {account_name} 时发生错误: {str(e)}")
