@@ -30,14 +30,17 @@ export function SummaryDialog({
 }: SummaryDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-5xl max-h-[90vh]">
+      <DialogContent 
+        className="max-h-[95vh] p-8"
+        style={{ width: '30vw', maxWidth: '30vw' }}
+      >
         <DialogHeader>
           <DialogTitle className="text-xl font-bold pr-8">
             {typeLabels[type]}
           </DialogTitle>
           <p className="text-sm text-muted-foreground">日期: {date}</p>
         </DialogHeader>
-        <ScrollArea className="max-h-[calc(90vh-150px)] pr-4">
+        <ScrollArea className="max-h-[calc(95vh-150px)] pr-4">
           {isLoading ? (
             <div className="flex items-center justify-center py-16">
               <Loader2 className="w-8 h-8 animate-spin text-muted-foreground" />

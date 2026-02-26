@@ -113,7 +113,10 @@ export function DetailDialog({ open, onOpenChange, type, item }: DetailDialogPro
 
     return (
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="w-[92vw] max-w-[92vw] max-h-[95vh] p-8">
+        <DialogContent 
+          className="max-h-[95vh] p-8"
+          style={{ width: '30vw', maxWidth: '30vw' }}
+        >
           <DialogHeader>
             <DialogTitle className="text-xl font-bold pr-8">
               {youtubeItem.title_cn || '无标题'}
@@ -165,7 +168,10 @@ export function DetailDialog({ open, onOpenChange, type, item }: DetailDialogPro
 
     return (
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="w-[88vw] max-w-7xl max-h-[95vh] p-8">
+        <DialogContent 
+          className="max-h-[95vh] p-8"
+          style={{ width: '30vw', maxWidth: '30vw' }}
+        >
           <DialogHeader>
             <DialogTitle className="text-xl font-bold pr-8">
               {arxivItem.title_cn || '无标题'}
