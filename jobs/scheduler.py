@@ -102,8 +102,8 @@ def start_scheduler():
     # 设置定时任务：按配置的分钟数执行核心采集任务
     schedule.every(scheduler_interval_minutes).minutes.do(run_scheduled_task)
 
-    # 每天 23:30 执行一次跨源总结任务
-    schedule.every().day.at("23:30").do(run_summary_task)
+    # 每天固定时间执行一次跨源总结任务（格式必须为 HH:MM 或 HH:MM:SS，如 09:00、23:30）
+    schedule.every().day.at("09:00").do(run_summary_task)
 
     # 持续运行
     try:

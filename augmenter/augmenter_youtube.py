@@ -390,8 +390,8 @@ def _get_subtitle_with_supadata(link: str) -> Tuple[Optional[str], Optional[str]
 
 def add_subtitle(df: pd.DataFrame) -> pd.DataFrame:
     """
-    获取英文字幕：根据 link 列使用Supadata获取字幕。
-    严格控制每 3 秒请求一次；优先提取 en，无 en 则该行 subtitle 为空。
+    获取英文字幕：根据 link 列使用 Supadata 获取字幕。
+    每条视频最多尝试 3 次，失败后间隔 3 秒重试；每条之间间隔 3 秒；优先提取 en，无 en 则该行 subtitle 为空。
 
     Args:
         df: 输入的 DataFrame，必须包含 link 列
@@ -415,39 +415,57 @@ def add_subtitle(df: pd.DataFrame) -> pd.DataFrame:
         logger.warning("Supadata API Key未配置，请在.env文件中设置SUPADATA_API_KEY，跳过字幕获取")
         return result_df
 
+    max_retries = 3  # 每条视频字幕最多尝试 3 次
+    retry_delay = 3  # 重试间隔（秒）
+
     for idx, row in result_df.iterrows():
         link = row.get('link')
         if pd.isna(link) or not str(link).strip():
             logger.warning(f"第 {idx} 行 link 为空，跳过")
-            time.sleep(3)  # 每次获取之间空 3 秒
+            time.sleep(retry_delay)
             continue
 
         link = str(link).strip()
+        subtitle_text = None
 
-        try:
-            # 使用Supadata获取字幕
-            subtitle_text, error = _get_subtitle_with_supadata(link)
-            
-            if error:
-                logger.warning(f"第 {idx} 行获取字幕失败: {error}")
-                time.sleep(3)  # 每次获取之间空 3 秒
-                continue
+        for attempt in range(1, max_retries + 1):
+            try:
+                subtitle_text, error = _get_subtitle_with_supadata(link)
+                if error:
+                    if attempt < max_retries:
+                        logger.warning(f"第 {idx} 行获取字幕失败（第 {attempt}/{max_retries} 次）: {error}，{retry_delay} 秒后重试")
+                        time.sleep(retry_delay)
+                    else:
+                        logger.warning(f"第 {idx} 行获取字幕失败（已重试 {max_retries} 次）: {error}")
+                    continue
+                if not subtitle_text:
+                    if attempt < max_retries:
+                        logger.warning(f"第 {idx} 行字幕内容为空（第 {attempt}/{max_retries} 次），{retry_delay} 秒后重试")
+                        time.sleep(retry_delay)
+                    else:
+                        logger.info(f"第 {idx} 行字幕内容为空")
+                    continue
+                break
+            except SupadataError as e:
+                last_error = str(e)
+                if attempt < max_retries:
+                    logger.warning(f"第 {idx} 行 Supadata API 错误（第 {attempt}/{max_retries} 次）: {e}，{retry_delay} 秒后重试")
+                    time.sleep(retry_delay)
+                else:
+                    logger.warning(f"第 {idx} 行 Supadata API 错误（已重试 {max_retries} 次）: {e}")
+            except Exception as e:
+                last_error = str(e)
+                if attempt < max_retries:
+                    logger.warning(f"第 {idx} 行获取字幕异常（第 {attempt}/{max_retries} 次）: {e}，{retry_delay} 秒后重试")
+                    time.sleep(retry_delay)
+                else:
+                    logger.error(f"第 {idx} 行获取字幕时发生错误（已重试 {max_retries} 次）: {e}")
 
-            if not subtitle_text:
-                logger.info(f"第 {idx} 行字幕内容为空")
-                time.sleep(3)  # 每次获取之间空 3 秒
-                continue
-
-            # 保存字幕文本
+        if subtitle_text:
             result_df.at[idx, 'subtitle'] = subtitle_text
             logger.info(f"第 {idx} 行获取英文字幕成功，长度: {len(subtitle_text)} 字符")
 
-        except SupadataError as e:
-            logger.warning(f"第 {idx} 行Supadata API错误: {str(e)}")
-        except Exception as e:
-            logger.error(f"第 {idx} 行获取字幕时发生错误: {str(e)}")
-
-        time.sleep(3)  # 每次获取之间空 3 秒
+        time.sleep(retry_delay)  # 每条视频之间间隔
 
     success_count = (result_df['subtitle'] != '').sum()
     logger.info(f"字幕获取完成，成功 {success_count}/{len(result_df)} 条")

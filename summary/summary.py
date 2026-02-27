@@ -93,12 +93,15 @@ def _upsert_summary(db, summary_date: str, summary_text: str, table: str = "summ
 # 提示词从 config.prompt.twitter_daily_summary 导入
 
 
-def generate_twitter_daily_summary() -> bool:
+def generate_twitter_daily_summary(target_date: Optional[str] = None) -> bool:
     """
-    生成 Twitter 昨日资讯的日度总结，并写入 twitter.summary 表。
+    生成 Twitter 指定日期的日度总结，并写入 twitter.summary 表。
+    
+    Args:
+        target_date: 目标日期 YYYY-MM-DD，为 None 时使用昨日。
     
     表结构：
-    - summary_date: 昨天的日期（YYYY-MM-DD）
+    - summary_date: 日期（YYYY-MM-DD）
     - summary: LLM 生成的聚合摘要
     """
     # 确保基础表存在
@@ -106,7 +109,7 @@ def generate_twitter_daily_summary() -> bool:
         logger.error("Twitter 数据库初始化失败，跳过 Twitter 日总结生成")
         return False
     
-    date_str = _yesterday_date_str()
+    date_str = target_date if target_date else _yesterday_date_str()
     logger.info(f"开始生成 Twitter 日总结，目标日期: {date_str}")
     
     # 获取昨天的数据（严格按日期过滤）
@@ -161,21 +164,22 @@ def generate_twitter_daily_summary() -> bool:
 # 提示词从 config.prompt.youtube_daily_summary 导入
 
 
-def generate_youtube_daily_summary() -> bool:
+def generate_youtube_daily_summary(target_date: Optional[str] = None) -> bool:
     """
-    生成 YouTube 昨日访谈黄金观点总结，并写入 youtube.summary 表。
+    生成 YouTube 指定日期的访谈黄金观点总结，并写入 youtube.summary 表。
+    
+    Args:
+        target_date: 目标日期 YYYY-MM-DD，为 None 时使用昨日。
     
     表结构：
-    - summary_date: 昨天的日期（YYYY-MM-DD）
+    - summary_date: 日期（YYYY-MM-DD）
     - summary: LLM 基于单日多视频 summary 汇总出的黄金观点
-    
-    实现上：会将昨天所有视频的中文 summary 串联成一个长文本交给模型处理。
     """
     if not init_youtube_database():
         logger.error("YouTube 数据库初始化失败，跳过 YouTube 日总结生成")
         return False
     
-    date_str = _yesterday_date_str()
+    date_str = target_date if target_date else _yesterday_date_str()
     logger.info(f"开始生成 YouTube 日总结，目标日期: {date_str}")
     
     records = query_youtube_data_by_date(date_str)
@@ -228,20 +232,22 @@ def generate_youtube_daily_summary() -> bool:
 # 提示词从 config.prompt.arxiv_daily_summary 导入
 
 
-def generate_arxiv_daily_summary() -> bool:
+def generate_arxiv_daily_summary(target_date: Optional[str] = None) -> bool:
     """
-    生成 arXiv 昨日论文按分类总结，并写入 arxiv.summary 表。
+    生成 arXiv 指定日期的论文按分类总结，并写入 arxiv.summary 表。
+    
+    Args:
+        target_date: 目标日期 YYYY-MM-DD，为 None 时使用昨日。
     
     来源字段：
     - arxiv.base.category
     - arxiv.content.solution
-    仅使用 solution 字段中对「提出了什么 + 解决了什么问题」的描述。
     """
     if not init_arxiv_database():
         logger.error("arXiv 数据库初始化失败，跳过 arXiv 日总结生成")
         return False
     
-    date_str = _yesterday_date_str()
+    date_str = target_date if target_date else _yesterday_date_str()
     logger.info(f"开始生成 arXiv 日总结，目标日期: {date_str}")
     
     db = get_arxiv_db()
@@ -327,23 +333,27 @@ def generate_arxiv_daily_summary() -> bool:
     return ok
 
 
-def run_daily_summaries() -> bool:
+def run_daily_summaries(target_date: Optional[str] = None) -> bool:
     """
-    运行三大源的「昨日总结」任务。
+    运行三大源的日度总结任务，并写入各库的 summary 表（一键阅读数据）。
     
-    返回：
+    Args:
+        target_date: 目标日期 YYYY-MM-DD，为 None 时使用昨日（定时任务场景）。
+    
+    Returns:
         bool: 三个子任务是否全部成功。
     """
-    logger.info("开始执行跨源昨日总结任务（Twitter / YouTube / arXiv）")
-    twitter_ok = generate_twitter_daily_summary()
-    youtube_ok = generate_youtube_daily_summary()
-    arxiv_ok = generate_arxiv_daily_summary()
+    date_label = target_date if target_date else _yesterday_date_str()
+    logger.info(f"开始执行跨源日总结任务（Twitter / YouTube / arXiv），目标日期: {date_label}")
+    twitter_ok = generate_twitter_daily_summary(target_date=target_date)
+    youtube_ok = generate_youtube_daily_summary(target_date=target_date)
+    arxiv_ok = generate_arxiv_daily_summary(target_date=target_date)
     all_ok = twitter_ok and youtube_ok and arxiv_ok
     if all_ok:
-        logger.info("跨源昨日总结任务全部成功")
+        logger.info(f"跨源日总结任务全部成功，日期: {date_label}")
     else:
         logger.warning(
-            f"跨源昨日总结任务部分失败：twitter={twitter_ok}, youtube={youtube_ok}, arxiv={arxiv_ok}"
+            f"跨源日总结任务部分失败（日期: {date_label}）：twitter={twitter_ok}, youtube={youtube_ok}, arxiv={arxiv_ok}"
         )
     return all_ok
 

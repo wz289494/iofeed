@@ -370,7 +370,7 @@ npm run preview
   - SQL 操作、Redis 操作、LLM 调用、日志工具、签名工具、限流工具
 
 - **`jobs/`**: 任务调度
-  - 定时任务调度器
+  - 定时任务调度器：按间隔执行三渠道采集；每天 09:00 执行昨日一键阅读摘要并写入各库 `summary` 表
 
 - **`config/`**: 配置文件
   - 数据库配置、LLM 配置、提示词模板
@@ -1474,11 +1474,31 @@ API 接口实施了请求签名校验，防止爬虫直接模拟请求。
 
 ```python
 # 调度器执行间隔（分钟）
-scheduler_interval_minutes = 180  # 默认3小时
+scheduler_interval_minutes = 720  # 默认 12 小时
 
 # 关心领域（用|分隔）
 concern = '翻译|notebooklm|文本创作benchmark|角色扮演|角色扮演benchmark'
 ```
+
+调度器（`jobs/scheduler.py`）包含两类定时任务：
+
+1. **按间隔执行**：每 `scheduler_interval_minutes` 分钟执行一次 Twitter / YouTube / arXiv 数据采集，并更新 Redis 首页缓存。
+2. **每日固定时间**：每天 **09:00** 执行一次「昨日」一键阅读摘要任务，为 Twitter、YouTube、arXiv 三个渠道生成前一日的日度总结，并写入各自库的 `summary` 表（`summary_date`、`summary`），前端按日期查询即可展示。
+
+### 一键阅读摘要与手动补跑
+
+- **自动生成**：每天 09:00 会自动为「昨天」生成三渠道日度摘要并写入数据库，无需人工操作。
+- **手动按日期补跑**：若需为某一天补生成摘要（例如历史日期或定时任务未跑），可在项目根目录执行：
+
+```bash
+# 日期格式一：YYYY-MM-DD
+python scripts/run_summary_for_date.py 2026-02-25
+
+# 日期格式二：YYMMDD（自动按 20XX 年解析）
+python scripts/run_summary_for_date.py 260225
+```
+
+脚本会为指定日期生成 Twitter / YouTube / arXiv 的日度总结并写入 `twitter.summary`、`youtube.summary`、`arxiv.summary`，写入后前端通过「按日期查询 summary」即可看到该日的一键阅读内容。
 
 ### 账号配置
 
@@ -2030,7 +2050,10 @@ IOFeed/
 │   ├── dist/             # 构建产物
 │   └── package.json
 ├── logs/                  # 日志文件
-├── scripts/               # 脚本文件
+├── scripts/               # 脚本
+│   ├── run_summary_for_date.py  # 按指定日期手动生成一键阅读摘要并写入数据库
+│   ├── start_linux.sh / start_windows.bat
+│   └── stop_linux.sh / stop_windows.bat
 ├── main.py               # 主程序入口
 ├── requirements.txt      # Python 依赖
 └── README.md            # 项目文档
