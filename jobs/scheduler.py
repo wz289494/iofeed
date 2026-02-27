@@ -13,8 +13,6 @@ from utils.logger import setup_logger, get_logger
 from config.settings import scheduler_interval_minutes
 from apis.api_ops import update_redis_home
 
-
-
 # 初始化日志记录器
 logger = get_logger('scheduler')
 
@@ -103,7 +101,7 @@ def start_scheduler():
     schedule.every(scheduler_interval_minutes).minutes.do(run_scheduled_task)
 
     # 每天固定时间执行一次跨源总结任务（格式必须为 HH:MM 或 HH:MM:SS，如 09:00、23:30）
-    schedule.every().day.at("09:00").do(run_summary_task)
+    schedule.every().day.at("20:00").do(run_summary_task)
 
     # 持续运行
     try:

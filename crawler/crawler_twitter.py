@@ -17,7 +17,7 @@ logger = get_logger('crawler_twitter')
 def crawl_twitter_user(
     user_id: str,
     username: str,
-    max_results: int = 10,
+    max_results: int = 5,
 ) -> Optional[Dict[str, Any]]:
     """
     使用官方API获取指定Twitter用户的时间线数据
