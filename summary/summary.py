@@ -86,13 +86,6 @@ def _upsert_summary(db, summary_date: str, summary_text: str, table: str = "summ
     
     return result
 
-
-# =========================
-# 1. Twitter 昨日资讯整理
-# =========================
-# 提示词从 config.prompt.twitter_daily_summary 导入
-
-
 def generate_twitter_daily_summary(target_date: Optional[str] = None) -> bool:
     """
     生成 Twitter 指定日期的日度总结，并写入 twitter.summary 表。
@@ -158,12 +151,6 @@ def generate_twitter_daily_summary(target_date: Optional[str] = None) -> bool:
     return ok
 
 
-# =========================
-# 2. YouTube 昨日黄金观点整理
-# =========================
-# 提示词从 config.prompt.youtube_daily_summary 导入
-
-
 def generate_youtube_daily_summary(target_date: Optional[str] = None) -> bool:
     """
     生成 YouTube 指定日期的访谈黄金观点总结，并写入 youtube.summary 表。
@@ -224,12 +211,6 @@ def generate_youtube_daily_summary(target_date: Optional[str] = None) -> bool:
         logger.error(f"YouTube 日总结写入失败，日期: {date_str}")
     db.close()
     return ok
-
-
-# =========================
-# 3. arXiv 昨日论文按分类总结
-# =========================
-# 提示词从 config.prompt.arxiv_daily_summary 导入
 
 
 def generate_arxiv_daily_summary(target_date: Optional[str] = None) -> bool:
@@ -357,10 +338,6 @@ def run_daily_summaries(target_date: Optional[str] = None) -> bool:
         )
     return all_ok
 
-
-# =========================
-# 4. 首页总结生成（基于今日+昨日数据，不保存到数据库）
-# =========================
 
 def generate_home_summaries() -> Dict[str, Optional[str]]:
     """

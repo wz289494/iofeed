@@ -1,6 +1,6 @@
 """
 API操作模块
-用于生成和存储当天与昨天的数据到Redis，以及查询MySQL数据
+用于查询Redis及MySQL数据
 """
 from datetime import datetime, timedelta
 from typing import Dict, List, Any, Optional
@@ -49,7 +49,6 @@ def parse_twitter_youtube_date(date_str: str) -> Optional[datetime]:
         return None
     try:
         # 格式：Tue, 18 Nov 2025 22:29:42 GMT
-        # 使用strptime解析
         return datetime.strptime(date_str, '%a, %d %b %Y %H:%M:%S %Z')
     except (ValueError, TypeError) as e:
         logger.warning(f"解析Twitter/YouTube日期失败: {date_str}, 错误: {str(e)}")
@@ -70,13 +69,10 @@ def parse_arxiv_date(date_str: str) -> Optional[datetime]:
         return None
     try:
         # 格式：2026-01-27T17:35:05Z 或 2026-01-27T17:35:05+00:00
-        # 移除时区信息，统一处理
         date_clean = date_str.replace('Z', '+00:00')
         if '+' in date_clean or date_clean.count('-') == 3:
-            # 有时区信息
             return datetime.fromisoformat(date_clean.replace('Z', '+00:00'))
         else:
-            # 无时区信息，假设是UTC
             return datetime.strptime(date_str, '%Y-%m-%dT%H:%M:%SZ')
     except (ValueError, TypeError) as e:
         logger.warning(f"解析arXiv日期失败: {date_str}, 错误: {str(e)}")
@@ -159,7 +155,7 @@ def query_twitter_data_by_date(date_str: str, limit: Optional[int] = None) -> Li
                 data_list.append({
                     'id': row.get('id'),
                     'link': row.get('link'),
-                    'pubdate': pub_date_str,  # 注意：JSON中使用pubdate
+                    'pubdate': pub_date_str,
                     'author': row.get('author'),
                     'category': row.get('category'),
                     'score': float(row['score']) if row.get('score') is not None else None,

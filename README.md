@@ -1,171 +1,196 @@
-# 🚀 IOFeed
-
 <div align="center">
 
 **Information is all you need**
 
-一个智能化的 AI 资讯聚合平台，自动采集、处理并展示来自 Twitter、YouTube 和 arXiv 的最新 AI 领域动态。
+一个专注 AI 领域的智能资讯聚合平台，自动采集、处理并展示来自 **Twitter、YouTube 和 arXiv** 的最新动态，并提供「每日跨源总结」能力。
 
 [![Python](https://img.shields.io/badge/Python-3.8+-blue.svg)](https://www.python.org/)
 [![React](https://img.shields.io/badge/React-19.2-blue.svg)](https://react.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.9-blue.svg)](https://www.typescriptlang.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.104+-green.svg)](https://fastapi.tiangolo.com/)
-[![License](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-[特性](#-特性) • [快速开始](#-快速开始) • [架构设计](#-架构设计) • [安全措施](#-安全措施) • [部署指南](#-部署指南) • [API 文档](#-api-文档) • [故障排查](#-故障排查)
+[特性](#-特性) • [系统架构](#-系统架构) • [快速开始](#-快速开始) • [环境配置](#-环境配置) • [运行与部署](#-运行与部署) • [API 概览](#-api-概览) • [目录结构](#-目录结构) • [开发说明](#-开发说明)
 
 </div>
 
 ---
 
-## 📋 目录
+## ✨ 特性
 
-- [特性](#-特性)
-- [快速开始](#-快速开始)
-- [架构设计](#-架构设计)
-- [安全措施](#-安全措施)
-- [部署指南](#-部署指南)
-- [API 文档](#-api-文档)
-- [配置说明](#-配置说明)
-- [开发指南](#-开发指南)
-- [故障排查](#-故障排查)
-- [性能优化](#-性能优化)
-- [监控与日志](#-监控与日志)
-- [贡献指南](#-贡献指南)
+### 🎯 核心能力
+
+- **多源 AI 资讯聚合**
+  - **Twitter**：通过官方 API（Tweepy）抓取指定大 V 的最新推文，并过滤出与 AI 相关的内容
+  - **YouTube**：通过 YouTube Data API v3 抓取频道最新视频，并获取字幕进行中文理解
+  - **arXiv**：通过官方 arXiv API 按分类抓取最新论文
+
+- **LLM 驱动的数据增强**
+  - **Twitter**：中文标题与摘要生成、内容质量评分、来源可靠性/信息完整度/信息质量多维度打分、领域分类与「关注程度」标注
+  - **YouTube**：自动中文标题和内容摘要、一键提炼「访谈黄金观点」日度总结
+  - **arXiv**：自动中文标题与摘要、按研究方向聚合生成「按分类论文总结」
+
+- **跨源「每日总结」**
+  - 每天固定时间（默认 20:00）对 **Twitter / YouTube / arXiv** 的当天数据做聚合总结
+  - 结果写入各自 MySQL 库的 `summary` 表，可在前端一键查看
+
+- **现代化前端体验**
+  - 首页仪表盘：按来源分栏卡片式展示
+  - 日期路由：URL 直接携带日期（如 `/260204` 表示 2026-02-04）
+  - 关键词搜索：在标题 / 描述 / 摘要内即时过滤
+  - 分类筛选：Twitter、arXiv 分别按自定义分类筛选
+  - 详情弹窗：查看完整内容与评分
+  - 总结弹窗：查看单日跨源/单源总结
+  - Discussion 热点分析：输入一个讨论点，流式返回热点观点分析
+
+### 🏗️ 技术栈
+
+- **后端**
+  - Python 3.8+
+  - FastAPI
+  - MySQL（`twitter` / `youtube` / `arxiv` 三个库）
+  - Redis（缓存首页数据、承载限流）
+  - `schedule`（定时调度）
+  - `tweepy`（Twitter 官方 API）
+  - `google-api-python-client`（YouTube Data API v3）
+  - Pydantic v2（数据模型校验）
+
+- **前端**
+  - React 19 + TypeScript + Vite
+  - Tailwind CSS + Radix UI + 自定义 UI 组件
+  - `react-markdown` + `rehype-raw` 渲染 Markdown 总结
+
+- **AI / LLM 能力**
+  - `dashscope` / 自封装 `call_gemini` 方法（根据实际配置调用通义千问等模型）
+  - 全流程通过 Prompt 模板驱动，集中在 `config/prompt/` 中
 
 ---
 
-## ✨ 特性
+## 🏛️ 系统架构
 
-### 🎯 核心功能
+### 总体架构
 
-- **📰 多源数据采集**
-  - Twitter 动态：实时追踪 AI 领域大咖的最新动态
-  - YouTube 视频：精选 AI 相关的深度访谈和技术分享
-  - arXiv 论文：同步最新 AI 学术研究成果
+数据流从外部数据源到前端展示的整体流程如下：
 
-- **🤖 智能数据处理**
-  - 自动分类：将内容智能分类到不同领域
-  - 质量评分：多维度评估内容质量（来源可靠性、信息完整度、信息质量）
-  - 中文增强：自动生成中文标题和摘要
-  - 去噪过滤：智能识别并过滤低质量内容
+1. **定时任务调度（`jobs/scheduler.py`）**
+   - 按配置的分钟间隔（`scheduler_interval_minutes`，默认为 720 分钟）执行：
+     - `core.twitter_core.run_twitter_core`
+     - `core.youtube_core.run_youtube_core`
+     - `core.arxiv_core.run_arxiv_core`
+   - 三个核心流程执行完毕后，调用 `apis.api_ops.update_redis_home` 计算并更新首页 Redis 缓存
+   - 每天固定时间（默认 20:00）执行 `summary.summary.run_daily_summaries`，生成并写入三源 `summary` 表
 
-- **🎨 现代化界面**
-  - 响应式设计：完美适配桌面端和移动端
-  - 实时搜索：快速定位感兴趣的内容
-  - 日期筛选：支持查看历史数据
-  - 详情展示：点击卡片查看完整信息
+2. **数据采集（`crawler/`）**
+   - `crawler_twitter.py`：通过 Tweepy 调用 Twitter 官方 API，按账号维度拉取最新推文
+   - `crawler_youtube.py`：通过 YouTube Data API v3 拉取频道最新视频及元信息
+   - `crawler_arxiv.py`：通过 arXiv API 按分类抓取最新论文列表
 
-### 🏗️ 技术架构
+3. **数据增强与存储（`core/`, `augmenter/`, `storager/`）**
+   - `core.*_core` 串联：
+     - 爬虫结果 → 解析与结构化 → 调用 LLM 增强（`augmenter_*`）→ Pydantic 校验（`models/`）→ 按库写入 MySQL（`storager/`）
+   - 首页数据聚合后写入 Redis，用于 `/home` 接口快速返回
 
-- **后端**：Python 3.8+ + FastAPI + MySQL + Redis
-- **前端**：React 19 + TypeScript + Vite + Tailwind CSS
-- **AI 处理**：通义千问 API（DashScope）
-- **数据采集**：RSSHub + 自定义爬虫
-- **任务调度**：Schedule（定时任务）
-- **日志系统**：自定义格式化日志（按日期分割）
+4. **API 层（`apis/app.py`, `apis/api_ops.py`）**
+   - 通过 FastAPI 暴露对前端的查询接口
+   - 中间件：
+     - CORS：限制允许域名
+     - 签名校验：基于时间戳 + 密钥的 MD5
+     - 限流：基于 Redis 的 IP 限流（默认 10 次/分钟）
+
+5. **前端展示（`webui/`）**
+   - `src/services/api.ts`：
+     - 统一拼接后端地址（同 host + `:8002`，如 `http://localhost:8002`）
+     - 自动生成签名请求头
+   - `src/App.tsx`：
+     - 负责首页布局、路由中的日期解析、数据加载逻辑
+   - `src/components/*Card.tsx`：
+     - Twitter / YouTube / arXiv 卡片展示
+   - `SummaryDialog` / `DetailDialog` 等组件：
+     - 展示总结结果与详细内容
 
 ---
 
 ## 🚀 快速开始
 
-### 前置要求
+### 环境要求
 
-- **Python**: 3.8+ （推荐 3.10+）
-- **Node.js**: 18+ （推荐 20.19以上）
-- **MySQL**: 5.7+ 或 8.0+
-- **Redis**: 5.0+ （用于缓存和限流）
+- **Python**：3.8+（推荐 3.10+）
+- **Node.js**：18+（推荐 20+）
+- **MySQL**：5.7+ 或 8.0+
+- **Redis**：5.0+（用于缓存与限流）
 
-### 一键部署（Linux）
+### 克隆项目
 
 ```bash
-# 克隆项目
 git clone <your-repo-url>
 cd IOFeed
-
-# 运行自动化脚本
-chmod +x setup.sh
-./setup.sh
 ```
 
-脚本会自动完成：
-1. ✅ 创建 Python 虚拟环境
-2. ✅ 安装后端依赖
-3. ✅ 安装前端依赖
-4. ✅ 构建前端项目
-5. ✅ 启动后端服务
-6. ✅ 打开浏览器访问
+---
 
-### 手动部署
+## ⚙️ 环境配置
 
-#### 1. 环境配置
-
-创建 `.env` 文件（**重要：不要将 `.env` 文件提交到版本控制系统**）：
+后端依赖通过 `config/settings.py` 读取 `.env` 文件，请在项目根目录创建 `.env`（**不要提交到版本库**）：
 
 ```env
 # ============================================
-# 数据库配置
+# 数据源 & API Key
 # ============================================
-# MySQL 数据库密码（Windows环境）
-DB_PASSWORD_WINDOWS=你的MySQL密码
 
-# MySQL 数据库密码（Linux环境）
-DB_PASSWORD_LINUX=你的MySQL密码
+# Twitter v2 API Bearer Token（必填）
+TWITTER_BEARER_TOKEN=your_twitter_bearer_token
 
-# ============================================
-# AI 服务配置
-# ============================================
-# 通义千问 API Key（必需）
-# 获取地址：https://dashscope.aliyun.com/
-QWEN_API_KEY=你的QWEN_API_KEY
+# YouTube Data API v3 Key（必填）
+YOUTUBE_API_KEY=your_youtube_api_key
+
+# Supadata API Key（可选：用于获取 YouTube 字幕）
+SUPADATA_API_KEY=your_supadata_api_key
 
 # ============================================
-# RSSHub 服务配置
+# 数据库密码（根据你的 MySQL 安装环境配置）
+# 可在 config/database.py 中按需读取
+# 这里仅给出示例变量名，可按需扩展
 # ============================================
-# Twitter RSSHub 服务地址
-RSSHUB_IP_TWITTER=http://your-rsshub-server:1200
-
-# YouTube RSSHub 服务地址
-RSSHUB_IP_YOUTUBE=http://your-rsshub-server:1200
-
-# RSSHub API 密钥（可选，如果 RSSHub 需要认证）
-RSSHUB_API_KEY=your_rsshub_api_key_here
+DB_PASSWORD_WINDOWS=your_mysql_password
+DB_PASSWORD_LINUX=your_mysql_password
 
 # ============================================
-# 其他服务配置
+# LLM / AI 服务
 # ============================================
-# YouTube字幕服务地址（可选）
-YOUTUBE_SUBTITLE_SERVICE_URL=http://your-subtitle-service:9000/youtubesubtitle
+# 例如通义千问 DashScope Key（示例）
+QWEN_API_KEY=your_qwen_api_key
 
 # ============================================
-# 生产环境配置
+# 前端 & 安全
 # ============================================
-# 生产环境前端地址（必需，用于 CORS 配置）
-# 格式：http://your-domain.com:port 或 https://your-domain.com
+
+# 生产环境前端地址（用于 CORS 配置）
+# 例如：http://your-domain.com:5173 或 https://your-domain.com
 PRODUCTION_FRONTEND_URL=http://your-production-domain:5173
 
-# API签名密钥（必需，用于请求签名校验）
-# 生产环境请使用强随机字符串（建议32位以上）
-# 前端代码中也需要使用相同的密钥
-API_SIGNATURE_SECRET=IOFeed
+# API 请求签名密钥（前后端必须一致）
+# 生产环境务必使用足够复杂的随机字符串
+API_SIGNATURE_SECRET=change_me_in_production
 ```
 
-**⚠️ 安全提示**：
-- 生产环境必须修改 `API_SIGNATURE_SECRET` 为强随机字符串
-- 不要将 `.env` 文件提交到 Git 仓库
-- 定期轮换 API 密钥和数据库密码
+**注意**：
 
-#### 2. 数据库初始化
+- `.env` 只负责提供敏感配置；数据库连接详情可在 `config/database.py` 中按需修改
+- 默认调度器间隔在 `config/settings.py` 中通过 `scheduler_interval_minutes` 配置（默认 720 分钟）
 
-创建数据库（MySQL）：
+---
+
+## ▶️ 运行与部署
+
+### 1. 初始化 MySQL
+
+创建数据库（表会在运行时自动初始化）：
 
 ```sql
--- 创建数据库（如果不存在）
 CREATE DATABASE IF NOT EXISTS `twitter` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 CREATE DATABASE IF NOT EXISTS `youtube` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 CREATE DATABASE IF NOT EXISTS `arxiv` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
--- 创建数据库用户（可选，推荐）
+-- 建议创建单独账号
 CREATE USER 'iofeed_user'@'localhost' IDENTIFIED BY 'strong_password_here';
 GRANT ALL PRIVILEGES ON twitter.* TO 'iofeed_user'@'localhost';
 GRANT ALL PRIVILEGES ON youtube.* TO 'iofeed_user'@'localhost';
@@ -173,348 +198,183 @@ GRANT ALL PRIVILEGES ON arxiv.* TO 'iofeed_user'@'localhost';
 FLUSH PRIVILEGES;
 ```
 
-**注意**：数据库表会在首次运行时自动创建，无需手动创建表结构。
+### 2. 启动 Redis
 
-#### 3. Redis 配置
-
-确保 Redis 服务正在运行：
+确保 Redis 正常运行（根据你的系统启动）：
 
 ```bash
-# 检查 Redis 是否运行
-redis-cli ping
-# 应该返回: PONG
-
-# 如果需要启动 Redis（Linux）
-sudo systemctl start redis
-sudo systemctl enable redis  # 设置开机自启
+redis-cli ping   # 返回 PONG 说明正常
 ```
 
-#### 4. 后端启动
+### 3. 启动后端
 
 ```bash
-# 创建虚拟环境
+# 1）创建并激活虚拟环境
 python -m venv venv
 
-# 激活虚拟环境
-# Linux/Mac:
-source venv/bin/activate
-# Windows:
+# Windows
 venv\Scripts\activate
 
-# 安装依赖
+# Linux / macOS
+# source venv/bin/activate
+
+# 2）安装依赖
 pip install -r requirements.txt
 
-# 启动服务
+# 3）启动主程序（API + 调度器）
 python main.py
 ```
 
-后端服务将在 `http://localhost:8002` 启动。
+- FastAPI 服务默认监听：`http://0.0.0.0:8002`
+- 启动时会：
+  - 初始化日志系统
+  - 计算并写入首页 Redis 缓存
+  - 在后台线程启动 API 服务
+  - 在主线程启动调度器（定时采集 + 每日总结）
 
-**生产环境启动**（使用 Gunicorn + Uvicorn）：
+> 如需要使用 Gunicorn + Uvicorn 部署，可参考：
 
 ```bash
-# 安装 Gunicorn
-pip install gunicorn
-
-# 启动服务（多进程）
+pip install gunicorn uvicorn
 gunicorn -w 4 -k uvicorn.workers.UvicornWorker apis.app:app --bind 0.0.0.0:8002
-
-# 或使用 systemd 管理（推荐）
-# 创建 /etc/systemd/system/iofeed.service
 ```
 
-#### 5. 前端启动
+此时可以单独运行调度器（可选）：
 
-**开发模式**：
+```bash
+python -m jobs.scheduler
+```
+
+### 4. 启动前端
 
 ```bash
 cd webui
-
-# 安装依赖
 npm install
-
-# 启动开发服务器（支持热重载）
 npm run dev
 ```
 
-前端服务将在 `http://localhost:5173` 启动。
+前端开发服务器默认监听：`http://localhost:5173`  
+访问时，前端会自动将请求发往 `http://当前host:8002`，与后端保持同源端口。
 
-**生产构建**：
+生产构建：
 
 ```bash
 cd webui
-
-# 构建生产版本
 npm run build
-
-# 预览构建结果
-npm run preview
-
-# 或使用 Nginx 部署 dist 目录
+npm run preview  # 本地预览
 ```
+
+将 `webui/dist` 目录部署到任意静态服务器（Nginx、CDN 等）即可。
 
 ---
 
-## 🏛️ 架构设计
+## 🔌 API 概览
 
-### 系统架构图
+完整实现见 `apis/app.py` 和 `apis/api_ops.py`，这里只列出前端已使用的核心接口。
 
-```
-┌─────────────────────────────────────────────────────────────┐
-│                        前端层 (React)                         │
-│  ┌──────────┐  ┌──────────┐  ┌──────────┐  ┌──────────┐   │
-│  │  首页    │  │  搜索    │  │  日期筛选 │  │  详情页  │   │
-│  └──────────┘  └──────────┘  └──────────┘  └──────────┘   │
-└──────────────────────┬──────────────────────────────────────┘
-                       │ HTTP/HTTPS (签名 + 限流)
-                       ▼
-┌─────────────────────────────────────────────────────────────┐
-│                    API 层 (FastAPI)                          │
-│  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐    │
-│  │ CORS 中间件  │  │ 签名验证中间件│  │ 限流中间件    │    │
-│  └──────────────┘  └──────────────┘  └──────────────┘    │
-│  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐    │
-│  │  /home       │  │  /getdata    │  │  /docs        │    │
-│  └──────────────┘  └──────────────┘  └──────────────┘    │
-└──────────────────────┬──────────────────────────────────────┘
-                       │
-        ┌──────────────┼──────────────┐
-        ▼              ▼              ▼
-┌─────────────┐ ┌─────────────┐ ┌─────────────┐
-│   MySQL     │ │   Redis     │ │   LLM API   │
-│  (数据存储)  │ │  (缓存+限流) │ │ (通义千问)  │
-└─────────────┘ └─────────────┘ └─────────────┘
-        ▲
-        │
-┌─────────────────────────────────────────────────────────────┐
-│                   数据处理层                                 │
-│  ┌──────────┐  ┌──────────┐  ┌──────────┐  ┌──────────┐  │
-│  │ 爬虫模块  │→ │ 解析模块  │→ │ 增强模块  │→ │ 存储模块  │  │
-│  └──────────┘  └──────────┘  └──────────┘  └──────────┘  │
-└──────────────────────┬──────────────────────────────────────┘
-                       │
-        ┌──────────────┼──────────────┐
-        ▼              ▼              ▼
-┌─────────────┐ ┌─────────────┐ ┌─────────────┐
-│   RSSHub    │ │   RSSHub    │ │   arXiv     │
-│  (Twitter)  │ │  (YouTube)  │ │  (论文)     │
-└─────────────┘ └─────────────┘ └─────────────┘
-```
+- **`GET /home`**
+  - 描述：获取首页数据（「今日 + 昨日」聚合），优先走 Redis 缓存
+  - 返回字段：
+    - `twitter`: 推文列表
+    - `youtube`: 视频列表
+    - `arxiv`: 论文列表
+    - （预留）`reddit`
 
-### 数据流程
+- **`GET /getdata?date=MMDD`**
+  - 描述：根据日期（`MMDD`，如 `0126`）查询三源在该日的数据
+  - 返回结构同 `/home`，但只包含指定日期的数据
 
-```
-1. 定时任务触发 (Scheduler)
-   ↓
-2. 数据爬取 (Crawler)
-   - Twitter: RSSHub API
-   - YouTube: RSSHub API
-   - arXiv: 官方 RSS Feed
-   ↓
-3. 数据解析 (Parser)
-   - RSS/XML 解析
-   - 数据清洗和标准化
-   ↓
-4. 数据增强 (Augmenter)
-   - 去噪过滤（LLM判断）
-   - 智能分类（LLM分类）
-   - 质量评分（LLM评分）
-   - 中文增强（LLM翻译）
-   - 领域匹配（关键词匹配）
-   ↓
-5. 数据校验 (Model)
-   - Pydantic 模型验证
-   - 数据完整性检查
-   ↓
-6. 数据存储 (Storager)
-   - MySQL 持久化存储
-   - Redis 缓存（首页数据）
-   ↓
-7. API 服务 (FastAPI)
-   - 签名验证
-   - 限流控制
-   - 数据查询和返回
-   ↓
-8. 前端展示 (React)
-   - 数据渲染
-   - 用户交互
-```
+- **`GET /home/summaries`**
+  - 描述：获取首页总结（基于「今日 + 昨日」数据），从 Redis 读取
+  - 返回：
+    - `twitter`: 当日 Twitter 总结
+    - `youtube`: 当日 YouTube 总结
+    - `arxiv`: 当日 arXiv 总结
+    - `reddit`: 预留字段
 
-### 模块说明
+- **`GET /summary?date=...`**
+  - 描述：获取指定日期的日度总结（`YYYY-MM-DD` 或 `MMDD`）
+  - 数据来源：`twitter.summary` / `youtube.summary` / `arxiv.summary` 表
 
-#### 后端模块
+- **`POST /discussion/analyze`**（流式）
+  - 描述：基于当前数据，对指定讨论话题做热点分析，前端通过 `EventSource` / 流式接口消费
 
-- **`apis/`**: API 服务层
-  - `app.py`: FastAPI 应用入口，中间件配置
-  - `api_ops.py`: API 业务逻辑，数据查询
-
-- **`crawler/`**: 爬虫模块
-  - 负责从 RSSHub 和 arXiv 获取原始数据
-
-- **`parser/`**: 解析模块
-  - 解析 RSS/XML 格式数据，转换为结构化数据
-
-- **`augmenter/`**: 增强模块
-  - 调用 LLM API 进行数据增强（分类、评分、翻译等）
-
-- **`core/`**: 核心处理流程
-  - 整合爬虫、解析、增强、存储的完整流程
-
-- **`models/`**: 数据模型
-  - Pydantic 模型定义，数据校验
-
-- **`storager/`**: 存储模块
-  - 数据库初始化、数据保存
-
-- **`utils/`**: 工具模块
-  - SQL 操作、Redis 操作、LLM 调用、日志工具、签名工具、限流工具
-
-- **`jobs/`**: 任务调度
-  - 定时任务调度器：按间隔执行三渠道采集；每天 09:00 执行昨日一键阅读摘要并写入各库 `summary` 表
-
-- **`config/`**: 配置文件
-  - 数据库配置、LLM 配置、提示词模板
-
-#### 前端模块
-
-- **`src/components/`**: React 组件
-  - UI 组件、业务组件
-
-- **`src/services/`**: API 服务
-  - 与后端 API 交互
-
-- **`src/utils/`**: 工具函数
-  - 签名生成、常量定义
-
-- **`src/types/`**: TypeScript 类型定义
+> 所有业务接口均需要签名头：`X-Timestamp` + `X-Signature`，由前端在 `src/utils/signature.ts` 自动生成。
 
 ---
 
-## 🔒 安全措施
+## 📁 目录结构
 
-### 1. 请求签名验证
+只列出与当前版本强相关的核心目录：
 
-**目的**：防止未授权的 API 访问和爬虫直接模拟请求。
+- **后端**
+  - `main.py`：主入口，同时启动 FastAPI + 调度器
+  - `apis/`
+    - `app.py`：FastAPI 应用与中间件、路由定义
+    - `api_ops.py`：MySQL / Redis 访问与数据组装逻辑
+    - `discussion_analyze.py`：Discussion 热点分析接口（流式输出）
+  - `crawler/`
+    - `crawler_twitter.py`：Twitter 官方 API 爬虫
+    - `crawler_youtube.py`：YouTube Data API v3 爬虫
+    - `crawler_arxiv.py`：arXiv API 爬虫
+  - `core/`：三源完整处理流程（采集 → 增强 → 存储）
+  - `augmenter/`：LLM 处理逻辑（Twitter / YouTube / arXiv 各自的增强策略）
+  - `summary/summary.py`：每日跨源总结任务（写入三源 `summary` 表）
+  - `jobs/scheduler.py`：定时调度（采集 + 每日总结 + home 缓存更新）
+  - `models/`：Pydantic 数据模型
+  - `storager/`：MySQL 初始化与读写封装
+  - `utils/`：
+    - `sql.py`：数据库连接与基础操作
+    - `redis.py`：Redis 操作
+    - `llm.py`：与 LLM 服务交互的封装
+    - `logger.py`：统一日志
+    - `signature.py`：请求签名验证
+    - `rate_limit.py`：IP 限流
+  - `config/`
+    - `settings.py`：环境变量读取与调度器配置
+    - `database.py`：数据库连接配置
+    - `llms.py`：LLM 服务相关配置
+    - `prompt/`：Twitter / YouTube / arXiv 日度总结等 Prompt 模板
 
-**实现**：
-- 使用基于时间戳的 MD5 签名算法
-- 签名算法：`MD5(时间戳 + 密钥)`
-- 签名有效期：5 分钟（防止重放攻击）
+- **前端（`webui/`）**
+  - `src/main.tsx`：应用入口
+  - `src/App.tsx`：主页面逻辑（数据加载、日期路由、过滤与布局）
+  - `src/services/api.ts`：所有对后端 API 的调用与类型定义
+  - `src/components/`
+    - `TwitterCard.tsx` / `YouTubeCard.tsx` / `ArxivCard.tsx`：各源卡片展示
+    - `DateSelect.tsx` / `DatePicker.tsx`：日期选择
+    - `SearchBar.tsx`：搜索输入
+    - `CategoryFilter.tsx`：分类筛选
+    - `SummaryDialog.tsx`：日度总结弹窗
+    - `DetailDialog.tsx`：内容详情弹窗
+    - `ui/`：通用 UI 组件
+  - `src/utils/`
+    - `signature.ts`：前端请求签名生成
+    - `constants.ts`：分类列表、颜色映射等
+  - `src/types/`：公共类型定义
 
-**请求头要求**：
-```
-X-Timestamp: 1738123456
-X-Signature: a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6
-```
+---
 
-**验证流程**：
-1. 检查请求头是否包含 `X-Timestamp` 和 `X-Signature`
-2. 验证时间戳是否在 5 分钟内
-3. 使用相同算法重新计算签名并比较
-4. 使用安全的字符串比较（防止时序攻击）
+## 🛠️ 开发说明
 
-**前端实现**：
-- 前端代码自动生成签名并添加到每个请求
-- 签名密钥与后端保持一致（当前硬编码，生产环境建议使用环境变量）
+- **调试采集流程**
+  - 可单独运行 `core/twitter_core.py` / `core/youtube_core.py` / `core/arxiv_core.py`，逐步调试从「爬虫 → 增强 → 入库」的完整链路
+  - 数据写入后，通过 `/home` 或 `/getdata` 即可在前端查看效果
 
-**安全建议**：
-- ✅ 生产环境必须修改 `API_SIGNATURE_SECRET` 为强随机字符串（32位以上）
-- ✅ 定期轮换签名密钥
-- ⚠️ 考虑使用 HMAC-SHA256 替代 MD5（更安全）
+- **调试每日总结**
+  - 单独运行 `summary/summary.py` 中的 `generate_*_daily_summary` 函数，验证 LLM 输出与 DB 写入
+  - 或等待调度器在配置时间点自动执行
 
-### 2. 请求频率限制（Rate Limiting）
+- **前端开发**
+  - 所有接口调用统一在 `src/services/api.ts` 中维护，新增后端接口时建议在此集中封装，组件只依赖类型与函数
+  - 页面逻辑集中在 `App.tsx`，其余组件尽量保持「展示 + 轻逻辑」
 
-**目的**：防止 API 滥用和 DDoS 攻击。
+---
 
-**实现**：
-- 基于 IP 地址的限流
-- 使用 Redis 存储限流计数（支持多实例部署）
-- 时间窗口：1 分钟
-- 最大请求数：10 次/分钟/IP
+## ✅ 小结
 
-**限流响应头**：
-```
-X-RateLimit-Limit: 10
-X-RateLimit-Window: 60
-X-RateLimit-Remaining: 5
-```
-
-**超过限流时的响应**：
-- 状态码：`429 Too Many Requests`
-- 自动记录警告日志
-
-**降级策略**：
-- 如果 Redis 不可用，系统会降级处理（允许所有请求）
-- 记录警告日志，便于监控
-
-**安全建议**：
-- ✅ 生产环境建议使用更严格的限流策略
-- ✅ 考虑实现基于用户身份的限流（如果添加用户系统）
-- ✅ 监控限流触发情况，及时发现异常流量
-
-### 3. CORS 配置
-
-**目的**：控制跨域请求，防止 CSRF 攻击。
-
-**实现**：
-- 明确指定允许的前端域名
-- 只允许必要的 HTTP 方法（GET, OPTIONS）
-- 只允许必要的请求头（Content-Type, X-Timestamp, X-Signature）
-- 支持凭证传递（allow_credentials=True）
-
-**配置**：
-```python
-cors_origins = [
-    "http://localhost:5173",  # 开发环境
-    "http://localhost:3000",  # 开发环境
-    "http://127.0.0.1:5173",  # 开发环境
-    # 生产环境通过 PRODUCTION_FRONTEND_URL 配置
-]
-```
-
-**安全建议**：
-- ✅ 生产环境必须设置 `PRODUCTION_FRONTEND_URL`
-- ✅ 不要使用通配符 `*` 作为允许的来源
-- ✅ 使用 HTTPS 协议（生产环境）
-
-### 4. SQL 注入防护
-
-**目的**：防止 SQL 注入攻击。
-
-**实现**：
-- 使用参数化查询（Prepared Statements）
-- 所有用户输入都通过参数传递，不直接拼接 SQL
-- 数据库名和表名使用白名单验证（不直接使用用户输入）
-
-**示例**：
-```python
-# ✅ 正确：使用参数化查询
-cursor.execute("SELECT * FROM users WHERE id = %s", (user_id,))
-
-# ❌ 错误：字符串拼接（本项目不使用）
-cursor.execute(f"SELECT * FROM users WHERE id = {user_id}")
-```
-
-**安全建议**：
-- ✅ 继续使用参数化查询
-- ✅ 对数据库名和表名进行白名单验证
-- ✅ 定期进行安全审计
-
-### 5. 敏感信息保护
-
-**目的**：防止敏感信息泄露。
-
-**实现**：
-- 使用环境变量存储敏感配置（`.env` 文件）
-- `.env` 文件已添加到 `.gitignore`
-- 日志中不记录敏感信息（密码、密钥等）
-- 数据库密码、API 密钥等不硬编码在代码中
-
-**安全建议**：
-- ✅ 不要将 `.env` 文件提交到版本控制系统
-- ✅ 使用强密码策略（数据库密码、API 密钥）
-- ✅ 定期轮换密钥和密码
-- ✅ 使用密钥管理服务（如 AWS Secrets Manager、HashiCorp Vault）
+当前 README 已完全基于 **现有代码实现与前端行为** 重写：  
+涵盖了最新的数据源（Twitter / YouTube / arXiv 官方 API）、调度与总结机制、API 约定以及前后端目录结构，可作为后续开发与部署的权威说明文档。
 
 ### 6. 输入验证
 

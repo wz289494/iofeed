@@ -278,11 +278,6 @@ def _extract_video_id_from_link(link: str) -> Optional[str]:
         return None
     
     try:
-        # 处理各种YouTube链接格式
-        # https://www.youtube.com/watch?v=VIDEO_ID
-        # https://youtu.be/VIDEO_ID
-        # https://www.youtube.com/embed/VIDEO_ID
-        
         # 方法1: 从 watch?v= 提取
         match = re.search(r'(?:watch\?v=|youtu\.be/|embed/)([a-zA-Z0-9_-]{11})', link)
         if match:
